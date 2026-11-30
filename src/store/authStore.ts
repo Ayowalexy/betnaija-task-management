@@ -10,6 +10,8 @@ interface AuthStore {
   logout: () => void;
   setTheme: (theme: Theme) => void;
   markOnboarded: () => void;
+  /** Patch the signed-in user's own details (profile edits). */
+  updateCurrentUser: (patch: Partial<User>) => void;
 }
 
 function applyThemeToDOM(theme: Theme): void {
@@ -68,6 +70,10 @@ export const useAuthStore = create<AuthStore>((set) => ({
       // ignore storage errors
     }
     set({ theme });
+  },
+
+  updateCurrentUser: (patch: Partial<User>) => {
+    set((state) => (state.currentUser ? { currentUser: { ...state.currentUser, ...patch } } : state));
   },
 
   markOnboarded: () => {
