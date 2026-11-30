@@ -4,6 +4,25 @@
    ========================================================= */
 
 :root {
+  /* Chart series — validated categorical palette (fixed order, never cycled) */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+  --chart-grid: #e7e7e7;
+  --chart-axis: #c2c2c2;
+  --heat-0: #eef5fe;
+  --heat-1: #cce3fd;
+  --heat-2: #9dc8f7;
+  --heat-3: #6aabf1;
+  --heat-4: #338ced;
+  --heat-5: #2370cd;
+  --heat-6: #1757ac;
+
   /* -------------------------------------------------------
      Backgrounds
   ------------------------------------------------------- */
@@ -272,6 +291,24 @@
    Dark mode overrides
    ========================================================= */
 .dark {
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
+  --chart-grid: #303030;
+  --chart-axis: #474747;
+  --heat-0: #1e2733;
+  --heat-1: #0e3d7e;
+  --heat-2: #0f4a96;
+  --heat-3: #1757ac;
+  --heat-4: #2370cd;
+  --heat-5: #519ced;
+  --heat-6: #9dc8f7;
+
   /* -------------------------------------------------------
      Backgrounds
   ------------------------------------------------------- */

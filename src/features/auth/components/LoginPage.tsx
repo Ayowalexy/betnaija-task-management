@@ -5,7 +5,8 @@ import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import logo from '../../../assets/logo.png';
 import { useAuthStore } from '../../../store/authStore';
-import { USERS } from '../../../mocks/users';
+import { useUserStore } from '../../../store/userStore';
+import { recordAudit } from '../../../store/auditStore';
 import { loginSchema } from '../schemas';
 import type { LoginFormValues } from '../types';
 import type { UserRole } from '../../../types/index';
@@ -15,6 +16,7 @@ const DEMO_ROLES: { label: string; role: UserRole }[] = [
   { label: 'Root Admin', role: 'root_admin' },
   { label: 'Dept Head', role: 'dept_head' },
   { label: 'Team Member', role: 'team_member' },
+  { label: 'Insights Analyst', role: 'analyst' },
 ];
 
 export function LoginPage() {
@@ -35,18 +37,26 @@ export function LoginPage() {
     setLoginError(null);
     // Simulate async login
     await new Promise((r) => setTimeout(r, 600));
-    const user = USERS.find((u) => u.email === values.email);
+    const user = useUserStore.getState().users.find((u) => u.email === values.email && u.status !== 'removed');
     if (!user) {
+      recordAudit({ action: 'login', entityType: 'auth', outcome: 'failure', errorMessage: 'Invalid user credentials', actor: null, body: { email: values.email } });
       setLoginError('No account found with that email address.');
       return;
     }
+    if (user.status !== 'active') {
+      recordAudit({ action: 'login', entityType: 'auth', outcome: 'failure', errorMessage: 'Account disabled', actor: user });
+      setLoginError('This account has been disabled. Contact your administrator.');
+      return;
+    }
+    recordAudit({ action: 'login', entityType: 'auth', actor: user });
     login(user);
     navigate(user.isFirstLogin ? '/reset-password' : '/dashboard');
   };
 
   const loginAsRole = (role: UserRole) => {
-    const user = USERS.find((u) => u.role === role);
+    const user = useUserStore.getState().users.find((u) => u.role === role && u.status === 'active');
     if (!user) return;
+    recordAudit({ action: 'login', entityType: 'auth', actor: user });
     login(user);
     navigate(user.isFirstLogin ? '/reset-password' : '/dashboard');
   };

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
-import { ArrowLeft, ExternalLink, ArrowRightLeft, TrendingUp, CheckCircle2, XCircle, CreditCard, Pencil, Check, X } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, TrendingUp, CheckCircle2, XCircle, CreditCard, Pencil, Check, X } from 'lucide-react';
 import type { TicketStatus } from '../../../types/index';
 import { Button } from '../../../components/ui/index';
 import { Avatar } from '../../../components/ui/index';
@@ -18,6 +18,11 @@ import { TicketPriorityBadge } from './TicketPriorityBadge';
 import { CommentThread } from './CommentThread';
 import { TransferModal } from './TransferModal';
 import { PaymentModal } from './PaymentModal';
+import { LinkedTickets } from './LinkedTickets';
+import { TICKET_ACTION_COPY } from './ticketActionCopy';
+import type { TicketAction } from './ticketActionCopy';
+import { ConfirmDialog } from '../../../components/shared/ConfirmDialog';
+import { recordAudit } from '../../../store/auditStore';
 import styles from './TicketDetail.module.css';
 
 interface TicketDetailProps {
@@ -34,6 +39,8 @@ export function TicketDetail({ ticketId }: TicketDetailProps) {
   const paymentModal = useModal();
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
+  const [pending, setPending] = useState<{ action: TicketAction; note: string } | null>(null);
+  const [statusChange, setStatusChange] = useState<TicketStatus | null>(null);
 
   const ticket = tickets.find((t) => t.id === ticketId);
 
@@ -66,9 +73,30 @@ export function TicketDetail({ ticketId }: TicketDetailProps) {
   const canClose = (isAdmin || isDeptHead) && ticket.status === 'resolved';
   const canInitiatePayment = isFinance && (isDeptHead || isAssignee) && ticket.status === 'resolved';
 
+  /** Direct status changes from the badge are confirmed too. */
   function handleStatusChange(newStatus: TicketStatus) {
-    // ticket is guaranteed non-null here (early return above handles null case)
-    updateTicket(ticket!.id, { status: newStatus });
+    if (newStatus !== ticket!.status) setStatusChange(newStatus);
+  }
+
+  function confirmStatusChange() {
+    if (!statusChange) return;
+    updateTicket(ticket!.id, { status: statusChange });
+    recordAudit({ action: 'update', entityType: 'ticket', entityId: ticket!.id, body: { status: statusChange } });
+    setStatusChange(null);
+  }
+
+  function ask(action: TicketAction) {
+    setPending({ action, note: '' });
+  }
+
+  function runPendingAction() {
+    if (!pending) return;
+    const note = pending.note.trim() || undefined;
+    if (pending.action === 'accept') acceptTicket(ticket!.id);
+    if (pending.action === 'resolve') resolveTicket(ticket!.id, note);
+    if (pending.action === 'escalate') escalateTicket(ticket!.id, note);
+    if (pending.action === 'close') closeTicket(ticket!.id);
+    setPending(null);
   }
 
   function startEditTitle() {
@@ -200,19 +228,7 @@ export function TicketDetail({ ticketId }: TicketDetailProps) {
           </div>
 
           {/* Linked tickets */}
-          {ticket.linkedTicketIds.length > 0 && (
-            <div className={styles.section}>
-              <h4 className={styles.sectionTitle}>Linked Tickets</h4>
-              <div className={styles.linkedChips}>
-                {ticket.linkedTicketIds.map((id) => (
-                  <button key={id} type="button" className={styles.linkedChip} onClick={() => navigate(`/tickets/${id}`)}>
-                    <ExternalLink size={11} aria-hidden="true" />
-                    #{id.toUpperCase()}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          <LinkedTickets ticket={ticket} canEdit={canEditTitle} onChanged={() => {}} />
 
           {/* Transfer history */}
           {ticket.transferHistory.length > 0 && (
@@ -242,7 +258,7 @@ export function TicketDetail({ ticketId }: TicketDetailProps) {
           {/* Action bar */}
           <div className={styles.actionBar}>
             {canAccept && (
-              <Button onClick={() => acceptTicket(ticket.id)}>Accept Ticket</Button>
+              <Button onClick={() => ask('accept')}>Accept Ticket</Button>
             )}
             {canTransfer && (
               <Button variant="secondary" leftIcon={<ArrowRightLeft size={14} />} onClick={transferModal.open}>
@@ -250,17 +266,17 @@ export function TicketDetail({ ticketId }: TicketDetailProps) {
               </Button>
             )}
             {canResolve && (
-              <Button variant="secondary" leftIcon={<CheckCircle2 size={14} />} onClick={() => resolveTicket(ticket.id)}>
+              <Button variant="secondary" leftIcon={<CheckCircle2 size={14} />} onClick={() => ask('resolve')}>
                 Mark Resolved
               </Button>
             )}
             {canEscalate && (
-              <Button variant="secondary" leftIcon={<TrendingUp size={14} />} onClick={() => escalateTicket(ticket.id)}>
+              <Button variant="secondary" leftIcon={<TrendingUp size={14} />} onClick={() => ask('escalate')}>
                 Escalate
               </Button>
             )}
             {canClose && (
-              <Button variant="secondary" leftIcon={<XCircle size={14} />} onClick={() => closeTicket(ticket.id)}>
+              <Button variant="secondary" leftIcon={<XCircle size={14} />} onClick={() => ask('close')}>
                 Close Ticket
               </Button>
             )}
@@ -288,6 +304,37 @@ export function TicketDetail({ ticketId }: TicketDetailProps) {
         isOpen={paymentModal.isOpen}
         onClose={paymentModal.close}
         ticketId={ticket.id}
+      />
+      {pending && (
+        <ConfirmDialog
+          isOpen
+          onClose={() => setPending(null)}
+          onConfirm={runPendingAction}
+          danger={TICKET_ACTION_COPY[pending.action].danger}
+          title={TICKET_ACTION_COPY[pending.action].title}
+          description={TICKET_ACTION_COPY[pending.action].description}
+          confirmLabel={TICKET_ACTION_COPY[pending.action].confirm}
+        >
+          {TICKET_ACTION_COPY[pending.action].noteLabel && (
+            <textarea
+              className={styles.confirmNote}
+              placeholder={TICKET_ACTION_COPY[pending.action].noteLabel}
+              aria-label={TICKET_ACTION_COPY[pending.action].noteLabel}
+              value={pending.note}
+              onChange={(e) => setPending((p) => (p ? { ...p, note: e.target.value } : p))}
+              rows={3}
+            />
+          )}
+        </ConfirmDialog>
+      )}
+      <ConfirmDialog
+        isOpen={!!statusChange}
+        onClose={() => setStatusChange(null)}
+        onConfirm={confirmStatusChange}
+        title="Change ticket status?"
+        description={`Move this ticket from “${ticket.status.replace('_', ' ')}” to “${statusChange?.replace('_', ' ') ?? ''}”. The requestor and assignee will see the new status.`}
+        confirmLabel="Change status"
+        danger={statusChange === 'closed' || statusChange === 'escalated' || statusChange === 'defaulted'}
       />
     </div>
   );

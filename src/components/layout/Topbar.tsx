@@ -95,7 +95,8 @@ export function Topbar({ title }: TopbarProps): ReactElement {
           {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
         </button>
 
-        {/* Notification bell */}
+        {/* Notification bell (analysts are insights-only: no notifications) */}
+        {currentUser?.role !== 'analyst' && (
         <button
           type="button"
           className={styles.iconBtn}
@@ -110,6 +111,7 @@ export function Topbar({ title }: TopbarProps): ReactElement {
             </span>
           )}
         </button>
+        )}
 
         {/* User avatar + dropdown */}
         {currentUser && (

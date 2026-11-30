@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 import {
-  Building2, Bell, CreditCard, Clock,
+  Building2, Bell, Clock,
   Mail, MessageSquare, Phone,
-  Upload, Eye, EyeOff, Save, Shield, Server, Send,
+  Upload, Eye, EyeOff, Save, Server, Send,
 } from 'lucide-react';
 import { PageWrapper } from '../../../components/layout/PageWrapper.js';
 import { Tabs, Button, Input } from '../../../components/ui/index.js';
@@ -14,7 +14,6 @@ import styles from './SettingsPage.module.css';
 const TABS = [
   { id: 'general',       label: 'General' },
   { id: 'notifications', label: 'Notifications' },
-  { id: 'payment',       label: 'Payment' },
   { id: 'sla',           label: 'SLA Defaults' },
   { id: 'smtp',          label: 'SMTP' },
 ];
@@ -92,26 +91,6 @@ function ToggleRow({ icon, label, description, checked, onChange }: ToggleRowPro
         <span className={styles.toggleThumb} />
       </span>
     </label>
-  );
-}
-
-/* ── Masked input with eye ──────────────────────────────── */
-function MaskedInput({ label, placeholder }: { label: string; placeholder?: string }): ReactElement {
-  const [show, setShow] = useState(false);
-  const [value, setValue] = useState('');
-  return (
-    <Input
-      label={label}
-      type={show ? 'text' : 'password'}
-      placeholder={placeholder ?? '••••••••••••••••'}
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-      rightIcon={
-        <button type="button" className={styles.eyeBtn} onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide' : 'Show'}>
-          {show ? <EyeOff size={15} /> : <Eye size={15} />}
-        </button>
-      }
-    />
   );
 }
 
@@ -206,30 +185,6 @@ export function SettingsPage(): ReactElement {
             <ToggleRow icon={<MessageSquare size={16} />} label="Microsoft Teams" description="Send alerts to Teams channels" checked={notifTeams} onChange={setNotifTeams} />
             <ToggleRow icon={<Phone size={16} />} label="WhatsApp" description="Push notifications via WhatsApp" checked={notifWhatsapp} onChange={setNotifWhatsapp} />
           </div>
-        </SectionCard>
-      )}
-
-      {activeTab === 'payment' && (
-        <SectionCard
-          icon={<CreditCard size={20} />}
-          title="Payment Configuration"
-          description="Connect your Paystack account to enable in-platform payments"
-          onSave={() => toast({ type: 'success', message: 'Credentials saved' })}
-          saveLabel="Save Credentials"
-        >
-          <>
-            <div className={styles.warningBanner}>
-              <Shield size={15} />
-              Keep your API keys secure. Never share them publicly.
-            </div>
-            <div className={styles.field}>
-              <MaskedInput label="Paystack Public Key" placeholder="pk_live_••••••••••" />
-            </div>
-            <div className={styles.field}>
-              <MaskedInput label="Paystack Secret Key" placeholder="sk_live_••••••••••" />
-            </div>
-            <p className={styles.payHint}>Test mode keys start with <code>pk_test_</code> and <code>sk_test_</code></p>
-          </>
         </SectionCard>
       )}
 

@@ -1,3 +1,6 @@
+import { useUserStore } from '@/store/userStore';
+import { recordAudit } from '@/store/auditStore';
+import type { User } from '@/types/index';
 import type { ReactElement } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -17,10 +20,13 @@ interface AddUserModalProps {
 }
 
 const roleOptions = [
-  { value: 'root_admin', label: 'Root Admin' },
-  { value: 'dept_head', label: 'Dept Head' },
   { value: 'team_member', label: 'Team Member' },
+  { value: 'dept_head', label: 'Department Head' },
+  { value: 'root_admin', label: 'Root Admin' },
+  { value: 'analyst', label: 'Insights Analyst — read-only reports & analytics' },
 ];
+
+const COLORS = ['#4F6EF7', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#0ea5e9'];
 
 const deptOptions = DEPARTMENTS.map((d) => ({ value: d.id, label: d.name }));
 
@@ -39,14 +45,38 @@ export function AddUserModal({ isOpen, onClose }: AddUserModalProps): ReactEleme
   });
 
   const selectedRole = useWatch({ control, name: 'role' });
-  const isRootAdmin = selectedRole === 'root_admin';
+  // Root admins and analysts work across the whole organisation, not inside one department.
+  const isRootAdmin = selectedRole === 'root_admin' || selectedRole === 'analyst';
 
   function handleClose(): void {
     reset();
     onClose();
   }
 
-  function onSubmit(_data: CreateUserFormData): void {
+  function onSubmit(data: CreateUserFormData): void {
+    const users = useUserStore.getState().users;
+    if (users.some((u) => u.email.toLowerCase() === data.email.toLowerCase())) {
+      toast({ type: 'error', message: 'A user with this email already exists.' });
+      return;
+    }
+    const parts = data.name.trim().split(/\s+/);
+    const user: User = {
+      id: `u-${Date.now().toString(36)}`,
+      name: data.name.trim(),
+      email: data.email,
+      role: data.role,
+      departmentId: isRootAdmin ? null : data.departmentId,
+      status: 'active',
+      avatarInitials: (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0].slice(0, 2)).toUpperCase(),
+      avatarColor: COLORS[users.length % COLORS.length],
+      joinDate: new Date().toISOString(),
+      lastLogin: null,
+      isOnline: false,
+      isFirstLogin: true,
+      notificationPrefs: { email: true, teams: false, whatsapp: false },
+    };
+    useUserStore.getState().addUser(user);
+    recordAudit({ action: 'create', entityType: 'user', entityId: user.id, body: { name: user.name, email: user.email, role: user.role } });
     toast({ type: 'success', message: 'User added' });
     handleClose();
   }
@@ -86,7 +116,7 @@ export function AddUserModal({ isOpen, onClose }: AddUserModalProps): ReactEleme
         />
         <Select
           label="Department"
-          placeholder={isRootAdmin ? 'N/A (Root Admin)' : 'Select a department'}
+          placeholder={isRootAdmin ? 'Not applicable — organisation-wide role' : 'Select a department'}
           options={deptOptions}
           disabled={isRootAdmin}
           error={errors.departmentId?.message}

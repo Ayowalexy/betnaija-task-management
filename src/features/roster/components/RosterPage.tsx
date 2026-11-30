@@ -1,9 +1,15 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Upload } from 'lucide-react';
 import { format, addDays, isToday } from 'date-fns';
+import type { Shift, User } from '../../../types/index';
+import { useToast } from '../../../hooks/useToast';
+import { recordAudit } from '../../../store/auditStore';
+import { ConfirmDialog } from '../../../components/shared/ConfirmDialog';
+import { getDeptById } from '../../../mocks/departments';
+import { RosterImportModal } from './RosterImportModal';
 import { useAuthStore } from '../../../store/authStore';
 import { PageWrapper } from '../../../components/layout/PageWrapper';
-import { Button, Modal } from '../../../components/ui/index';
+import { Button } from '../../../components/ui/index';
 import { useRoster } from '../hooks/useRoster';
 import { ShiftBlock } from './ShiftBlock';
 import { AddShiftModal } from './AddShiftModal';
@@ -17,6 +23,16 @@ export function RosterPage() {
   const { weekStart, weekEnd, nextWeek, prevWeek, currentWeekShifts, addShift, deleteShift } = useRoster(departmentId);
   const [addOpen, setAddOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<{ shift: Shift; user: User } | null>(null);
+  const { toast } = useToast();
+
+  function confirmRemove(): void {
+    if (!removeTarget) return;
+    deleteShift(removeTarget.shift.id);
+    recordAudit({ action: 'delete', entityType: 'shift', entityId: removeTarget.shift.id });
+    toast({ type: 'success', message: `${removeTarget.user.name} removed from the roster` });
+    setRemoveTarget(null);
+  }
 
   const weekLabel = `${format(weekStart, 'MMM d')} – ${format(weekEnd, 'MMM d, yyyy')}`;
 
@@ -70,7 +86,7 @@ export function RosterPage() {
                   <p className={styles.noShifts}>No shifts</p>
                 ) : (
                   dayShifts.map((sb) => (
-                    <ShiftBlock key={sb.shift.id} shift={sb.shift} user={sb.user} onDelete={deleteShift} />
+                    <ShiftBlock key={sb.shift.id} shift={sb.shift} user={sb.user} onDelete={() => setRemoveTarget(sb)} />
                   ))
                 )}
               </div>
@@ -86,16 +102,28 @@ export function RosterPage() {
         departmentId={departmentId}
       />
 
-      <Modal isOpen={importOpen} onClose={() => setImportOpen(false)} title="Import Excel">
-        <div className={styles.importBody}>
-          <div className={styles.dropZone}>
-            <Upload size={32} style={{ marginBottom: 8, opacity: 0.4 }} />
-            <p style={{ margin: 0 }}>Drag and drop your CSV or Excel file here</p>
-          </div>
-          <p className={styles.importNote}>CSV/Excel import is not available in demo mode.</p>
-          <Button variant="ghost" onClick={() => setImportOpen(false)}>Close</Button>
-        </div>
-      </Modal>
+      <RosterImportModal
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        departmentId={departmentId}
+        departmentName={getDeptById(departmentId)?.name}
+        onImported={() => {}}
+        sampleWeekStart={addDays(weekStart, 7)}
+      />
+
+      <ConfirmDialog
+        isOpen={!!removeTarget}
+        onClose={() => setRemoveTarget(null)}
+        onConfirm={confirmRemove}
+        danger
+        title="Remove from roster?"
+        description={
+          removeTarget
+            ? `${removeTarget.user.name} will be taken off the ${removeTarget.shift.startTime}–${removeTarget.shift.endTime} shift on ${format(new Date(`${removeTarget.shift.date}T00:00:00`), 'EEEE, MMM d')}. Tickets routed by roster will no longer go to them for that shift.`
+            : ''
+        }
+        confirmLabel="Remove shift"
+      />
     </PageWrapper>
   );
 }

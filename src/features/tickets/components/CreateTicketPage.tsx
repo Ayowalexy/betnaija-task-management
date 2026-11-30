@@ -17,6 +17,7 @@ import { DEPARTMENTS, getDeptById } from '../../../mocks/departments';
 import type { Ticket } from '../../../types/index';
 import { createTicketSchema, OTHER_REQUEST_TYPE_ID } from '../schemas';
 import type { CreateTicketFormData } from '../schemas';
+import { TicketPriorityBadge } from './TicketPriorityBadge';
 import styles from './CreateTicketPage.module.css';
 
 const PRIORITY_OPTIONS = [
@@ -225,6 +226,7 @@ export function CreateTicketPage() {
       prevDeptIdRef.current = selectedDeptId;
       setValue('requestTypeId', '');
       setValue('customRequestTypeName', '');
+      setValue('priority', 'medium');
     }
   }, [selectedDeptId, setValue]);
 
@@ -316,13 +318,6 @@ export function CreateTicketPage() {
 
             <div className={styles.twoCol}>
               <Controller
-                name="priority"
-                control={control}
-                render={({ field }) => (
-                  <Select label="Priority *" options={PRIORITY_OPTIONS} error={errors.priority?.message} {...field} />
-                )}
-              />
-              <Controller
                 name="departmentId"
                 control={control}
                 render={({ field }) => (
@@ -335,9 +330,6 @@ export function CreateTicketPage() {
                   />
                 )}
               />
-            </div>
-
-            {selectedDeptId && (
               <Controller
                 name="requestTypeId"
                 control={control}
@@ -345,13 +337,14 @@ export function CreateTicketPage() {
                   <Select
                     label="Request Type *"
                     options={requestTypeOptions}
-                    placeholder="Select request type…"
+                    placeholder={selectedDeptId ? 'Select request type…' : 'Select a department first'}
                     error={errors.requestTypeId?.message}
+                    disabled={!selectedDeptId}
                     {...field}
                   />
                 )}
               />
-            )}
+            </div>
 
             {selectedRequestTypeId === OTHER_REQUEST_TYPE_ID && (
               <Input
@@ -362,7 +355,29 @@ export function CreateTicketPage() {
               />
             )}
 
-            {selectedDeptId && <SLAInfoBanner deptId={selectedDeptId} requestTypeId={selectedRequestTypeId} />}
+            {/* Priority comes from the request type, so it only appears once one is chosen:
+                read-only for configured types, editable only for a custom "Other" request. */}
+            {selectedDeptId && selectedRequestTypeId && (
+              selectedRequestTypeId === OTHER_REQUEST_TYPE_ID ? (
+                <Controller
+                  name="priority"
+                  control={control}
+                  render={({ field }) => (
+                    <Select label="Priority *" options={PRIORITY_OPTIONS} error={errors.priority?.message} {...field} />
+                  )}
+                />
+              ) : (
+                <div className={styles.priorityReadonly}>
+                  <span className={styles.priorityReadonlyLabel}>Priority</span>
+                  <TicketPriorityBadge priority={watchedValues.priority ?? 'medium'} />
+                  <span className={styles.priorityReadonlyHint}>
+                    Set by the “{requestTypeOptions.find((o) => o.value === selectedRequestTypeId)?.label}” request type
+                  </span>
+                </div>
+              )
+            )}
+
+            {selectedDeptId && selectedRequestTypeId && <SLAInfoBanner deptId={selectedDeptId} requestTypeId={selectedRequestTypeId} />}
 
             <Textarea
               label="Description *"

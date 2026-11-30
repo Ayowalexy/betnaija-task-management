@@ -17,9 +17,12 @@ import {
   ChevronLeft,
   ChevronRight,
   LogOut,
+  ScrollText,
+  FileBarChart2,
+  LineChart,
 } from 'lucide-react';
 import type { ReactNode, ReactElement } from 'react';
-import type { UserRole } from '../../types/index';
+import { formatRole } from '@/lib/roles';
 import { useAuthStore } from '../../store/authStore';
 import { useUIStore } from '../../store/uiStore';
 import { NOTIFICATIONS } from '../../mocks/notifications';
@@ -37,16 +40,6 @@ interface NavEntry {
 }
 
 type NavStructure = Array<NavEntry | 'divider'>;
-
-// ── Role label ─────────────────────────────────────────────────────────────
-
-function formatRole(role: UserRole): string {
-  switch (role) {
-    case 'root_admin': return 'Root Admin';
-    case 'dept_head': return 'Department Head';
-    case 'team_member': return 'Team Member';
-  }
-}
 
 // ── Main component ─────────────────────────────────────────────────────────
 
@@ -81,6 +74,14 @@ export function Sidebar(): ReactElement {
 
   const navItems = useMemo((): NavStructure => {
     const role = currentUser?.role;
+    if (role === 'analyst') {
+      return [
+        { label: 'Insights', to: '/dashboard', icon: <LineChart size={18} /> },
+        { label: 'Reports', to: '/reports', icon: <FileBarChart2 size={18} /> },
+        'divider',
+        { label: 'Profile', to: '/profile', icon: <User size={18} /> },
+      ];
+    }
     if (role === 'root_admin') {
       return [
         { label: 'Dashboard', to: '/dashboard', icon: <LayoutDashboard size={18} /> },
@@ -90,6 +91,8 @@ export function Sidebar(): ReactElement {
         { label: 'Utility Request', to: '/utility-requests', icon: <ClipboardList size={18} /> },
         { label: 'Users', to: '/users', icon: <Users size={18} /> },
         { label: 'Analytics', to: '/analytics', icon: <BarChart3 size={18} /> },
+        { label: 'Reports', to: '/reports', icon: <FileBarChart2 size={18} /> },
+        { label: 'Audit Log', to: '/audit-logs', icon: <ScrollText size={18} /> },
         { label: 'Chat', to: '/chat', icon: <MessageSquare size={18} />, badge: unreadChats },
         { label: 'Notifications', to: '/notifications', icon: <Bell size={18} />, badge: unreadNotifs },
         'divider',

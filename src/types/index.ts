@@ -1,8 +1,8 @@
 // User roles
-export type UserRole = 'root_admin' | 'dept_head' | 'team_member';
+export type UserRole = 'root_admin' | 'dept_head' | 'team_member' | 'analyst';
 
 // User status
-export type UserStatus = 'active' | 'suspended';
+export type UserStatus = 'active' | 'suspended' | 'removed';
 
 // Ticket status (8 types)
 export type TicketStatus =

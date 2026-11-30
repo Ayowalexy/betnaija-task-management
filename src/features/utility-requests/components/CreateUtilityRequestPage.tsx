@@ -103,6 +103,7 @@ export function CreateUtilityRequestPage() {
     handleSubmit,
     control,
     setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<CreateUtilityRequestFormData>({
     resolver: zodResolver(createUtilityRequestSchema),
@@ -128,13 +129,23 @@ export function CreateUtilityRequestPage() {
 
   const prevUtilityIdRef = React.useRef(selectedUtilityId);
 
+  // The department is whichever one manages the chosen utility — derived, not asked for.
+  // Keyed on the resolved ids, so it is always kept in sync with the selected utility.
+  const managingDeptKey = departmentsForUtility.map((d) => d.id).join(',');
+
   React.useEffect(() => {
-    if (prevUtilityIdRef.current === selectedUtilityId) return;
-    prevUtilityIdRef.current = selectedUtilityId;
-    setValue('utilityOptionId', '');
-    const depts = selectedUtilityId ? getDepartmentsForUtility(selectedUtilityId) : [];
-    setValue('departmentId', depts.length === 1 ? depts[0].id : '');
-  }, [selectedUtilityId, setValue]);
+    if (prevUtilityIdRef.current !== selectedUtilityId) {
+      prevUtilityIdRef.current = selectedUtilityId;
+      setValue('utilityOptionId', '');
+    }
+    const ids = managingDeptKey ? managingDeptKey.split(',') : [];
+    const current = getValues('departmentId');
+    if (ids.length === 1) {
+      if (current !== ids[0]) setValue('departmentId', ids[0], { shouldValidate: true });
+    } else if (!ids.includes(current)) {
+      setValue('departmentId', '');
+    }
+  }, [selectedUtilityId, managingDeptKey, setValue, getValues]);
 
   React.useEffect(() => {
     if (!startTime || !duration) {
@@ -235,9 +246,9 @@ export function CreateUtilityRequestPage() {
                   />
                 ) : (
                   <div className={styles.deptReadonly}>
-                    <span className={styles.deptReadonlyLabel}>Department</span>
+                    <span className={styles.deptReadonlyLabel}>Department (manages this utility)</span>
                     <span className={styles.deptReadonlyValue}>
-                      {departmentsForUtility[0]?.name ?? '—'}
+                      {departmentsForUtility[0]?.name ?? 'No department manages this utility'}
                     </span>
                   </div>
                 )}

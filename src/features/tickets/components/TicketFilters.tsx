@@ -66,9 +66,11 @@ interface TicketFiltersProps {
   onReset: () => void;
   departments: Department[];
   users: User[];
+  /** Cross-department filtering is a super-admin tool only. */
+  showDepartmentFilter?: boolean;
 }
 
-export function TicketFilters({ filters, onFilterChange, onReset, departments, users }: TicketFiltersProps) {
+export function TicketFilters({ filters, onFilterChange, onReset, departments, users, showDepartmentFilter = false }: TicketFiltersProps) {
   function toggleDept(id: string) {
     const next = filters.departmentIds.includes(id)
       ? filters.departmentIds.filter((d) => d !== id)
@@ -93,7 +95,7 @@ export function TicketFilters({ filters, onFilterChange, onReset, departments, u
   }
 
   const hasFilters =
-    filters.departmentIds.length > 0 || filters.statuses.length > 0 ||
+    (showDepartmentFilter && filters.departmentIds.length > 0) || filters.statuses.length > 0 ||
     filters.priorities.length > 0 || filters.assigneeId ||
     filters.dateFrom || filters.dateTo ||
     filters.slaBreachedFrom || filters.slaBreachedTo || filters.search;
@@ -113,12 +115,14 @@ export function TicketFilters({ filters, onFilterChange, onReset, departments, u
           ) : undefined}
           wrapperClassName={styles.searchInput}
         />
-        <MultiSelectDropdown
-          label="Department"
-          options={departments.map((d) => ({ value: d.id, label: d.name }))}
-          selected={filters.departmentIds}
-          onToggle={toggleDept}
-        />
+        {showDepartmentFilter && (
+          <MultiSelectDropdown
+            label="Department"
+            options={departments.map((d) => ({ value: d.id, label: d.name }))}
+            selected={filters.departmentIds}
+            onToggle={toggleDept}
+          />
+        )}
         <MultiSelectDropdown
           label="Status"
           options={STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))}

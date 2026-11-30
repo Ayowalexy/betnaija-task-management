@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
-import { startOfWeek, endOfWeek, addWeeks, parseISO, isWithinInterval, format } from 'date-fns';
+import { startOfWeek, endOfWeek, addWeeks, parseISO, isWithinInterval } from 'date-fns';
 import type { Shift } from '../../../types/index';
-import { ROSTER } from '../../../mocks/roster';
+import { useRosterStore } from '../../../store/rosterStore';
 import { getUserById } from '../../../mocks/users';
 import type { ShiftBlock } from '../types';
 
@@ -18,7 +18,9 @@ interface UseRosterReturn {
 }
 
 export function useRoster(departmentId: string): UseRosterReturn {
-  const [shifts, setShifts] = useState<Shift[]>([...ROSTER]);
+  const shifts = useRosterStore((s) => s.shifts);
+  const storeAdd = useRosterStore((s) => s.addShift);
+  const storeDelete = useRosterStore((s) => s.deleteShift);
   const [weekOffset, setWeekOffset] = useState(0);
 
   const baseDate = useMemo(() => {
@@ -59,13 +61,12 @@ export function useRoster(departmentId: string): UseRosterReturn {
   }, [getWeekShifts, baseDate]);
 
   const addShift = useCallback((shiftData: Omit<Shift, 'id'>) => {
-    const id = `sh-${format(new Date(), 'yyyyMMddHHmmss')}`;
-    setShifts((prev) => [...prev, { ...shiftData, id }]);
-  }, []);
+    storeAdd(shiftData);
+  }, [storeAdd]);
 
   const deleteShift = useCallback((id: string) => {
-    setShifts((prev) => prev.filter((s) => s.id !== id));
-  }, []);
+    storeDelete(id);
+  }, [storeDelete]);
 
   const nextWeek = useCallback(() => setWeekOffset((o) => o + 1), []);
   const prevWeek = useCallback(() => setWeekOffset((o) => o - 1), []);

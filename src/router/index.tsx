@@ -35,7 +35,11 @@ import { CreateUtilityRequestPage } from '../features/utility-requests/component
 import { UsersPage } from '../features/users/components/UsersPage';
 
 // Other pages
-import { AnalyticsPage } from '../features/analytics/components/AnalyticsPage';
+import { InsightsDashboard } from '../features/insights/components/InsightsDashboard';
+import { ReportsPage } from '../features/insights/components/reports/ReportsPage';
+import { ReportViewPage } from '../features/insights/components/reports/ReportViewPage';
+import { SharedReportPage } from '../features/insights/components/reports/SharedReportPage';
+import { AuditLogPage } from '../features/audit/components/AuditLogPage';
 import { RosterPage } from '../features/roster/components/RosterPage';
 import { ChatPage } from '../features/chat/components/ChatPage';
 import { NotificationsPage } from '../features/notifications/components/NotificationsPage';
@@ -54,7 +58,16 @@ export const router = createBrowserRouter([
   {
     path: '/reset-password',
     element: <ForceResetPage />,
+  },  {
+    // Public read-only view of a shared report — outside the signed-in shell.
+    path: '/shared/reports/:token',
+    element: (
+      <ErrorBoundary>
+        <SharedReportPage />
+      </ErrorBoundary>
+    ),
   },
+
   {
     element: <AppShell />,
     errorElement: <NotFoundPage />,
@@ -67,6 +80,7 @@ export const router = createBrowserRouter([
               AdminDashboard={AdminDashboard}
               DeptHeadDashboard={DeptHeadDashboard}
               TeamMemberDashboard={TeamMemberDashboard}
+              AnalystDashboard={InsightsDashboard}
             />
           </ErrorBoundary>
         ),
@@ -174,7 +188,37 @@ export const router = createBrowserRouter([
         element: (
           <ErrorBoundary>
             <RoleGuard allowed={['root_admin', 'dept_head']}>
-              <AnalyticsPage />
+              <InsightsDashboard />
+            </RoleGuard>
+          </ErrorBoundary>
+        ),
+      },
+      {
+        path: '/reports',
+        element: (
+          <ErrorBoundary>
+            <RoleGuard allowed={['root_admin', 'analyst']}>
+              <ReportsPage />
+            </RoleGuard>
+          </ErrorBoundary>
+        ),
+      },
+      {
+        path: '/reports/:id',
+        element: (
+          <ErrorBoundary>
+            <RoleGuard allowed={['root_admin', 'analyst']}>
+              <ReportViewPage />
+            </RoleGuard>
+          </ErrorBoundary>
+        ),
+      },
+      {
+        path: '/audit-logs',
+        element: (
+          <ErrorBoundary>
+            <RoleGuard allowed={['root_admin']}>
+              <AuditLogPage />
             </RoleGuard>
           </ErrorBoundary>
         ),

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { format } from 'date-fns';
@@ -13,6 +14,7 @@ import { PageWrapper } from '../../../components/layout/PageWrapper';
 import { DEPARTMENTS, getDeptById } from '../../../mocks/departments';
 import { USERS, getUserById } from '../../../mocks/users';
 import { useTicketFilters } from '../hooks/useTicketFilters';
+import { useAuthStore } from '../../../store/authStore';
 import { TicketFilters } from './TicketFilters';
 import { TicketStatusBadge } from './TicketStatusBadge';
 import { TicketPriorityBadge } from './TicketPriorityBadge';
@@ -30,11 +32,21 @@ export function TicketList({
   title,
   tickets,
   loading = false,
-  showDepartmentFilter = true,
+  showDepartmentFilter: showDepartmentFilterProp = true,
   showAssigneeFilter = true,
 }: TicketListProps) {
   const navigate = useNavigate();
+  // Only the super admin filters across departments; everyone else is already department-scoped.
+  const isRootAdmin = useAuthStore((s) => s.currentUser?.role === 'root_admin');
+  const showDepartmentFilter = showDepartmentFilterProp && isRootAdmin;
   const { filters, setFilter, resetFilters, filteredTickets } = useTicketFilters(tickets);
+  const staleDeptFilter = !showDepartmentFilter && filters.departmentIds.length > 0;
+
+  // A department filter left over from an admin session (dev role switcher) must not
+  // silently hide tickets from someone who can't see or clear it.
+  useEffect(() => {
+    if (staleDeptFilter) setFilter({ departmentIds: [] });
+  }, [staleDeptFilter, setFilter]);
 
   const columns: Column<Ticket>[] = [
     {
@@ -139,6 +151,7 @@ export function TicketList({
           onReset={resetFilters}
           departments={depts}
           users={users}
+          showDepartmentFilter={showDepartmentFilter}
         />
         <DataTable
           columns={columns}
