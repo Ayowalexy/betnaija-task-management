@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAuthStore } from '@/store/authStore';
 import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { format } from 'date-fns';
@@ -41,11 +42,15 @@ export function TicketList({
   page,
   pageSize,
   onPageChange,
-  showDepartmentFilter = true,
+  showDepartmentFilter: showDepartmentFilterProp = true,
   showDepartmentColumn = true,
   showAssigneeFilter = true,
 }: TicketListProps) {
   const navigate = useNavigate();
+  // Filtering across departments is a super-admin concern only; dept heads and members are
+  // already scoped to their own department, so the control is never offered to them.
+  const isRootAdmin = useAuthStore((s) => s.currentUser?.role === 'root_admin');
+  const showDepartmentFilter = showDepartmentFilterProp && isRootAdmin;
   const { filters, setFilter, resetFilters, filteredTickets } = useTicketFilters(tickets);
   const [departments, setDepartments] = useState<Department[]>([]);
 

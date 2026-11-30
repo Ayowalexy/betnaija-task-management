@@ -2,9 +2,9 @@ import { useState, useEffect, useRef } from 'react';
 import type { ReactElement } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Building2, Bell, CreditCard,
+  Building2, Bell,
   Mail, MessageSquare, Phone,
-  Upload, Eye, EyeOff, Save, Shield, Server, Send,
+  Upload, Eye, EyeOff, Save, Server, Send,
 } from 'lucide-react';
 import { PageWrapper } from '@/components/layout/PageWrapper.js';
 import { Tabs, Button, Input } from '@/components/ui/index.js';
@@ -16,7 +16,6 @@ import styles from './SettingsPage.module.css';
 const TABS = [
   { id: 'general',       label: 'General' },
   { id: 'notifications', label: 'Notifications' },
-  { id: 'payment',       label: 'Payment' },
   { id: 'smtp',          label: 'SMTP' },
 ];
 const TAB_IDS = TABS.map((t) => t.id);
@@ -34,11 +33,6 @@ interface NotifChannels {
   whatsapp: boolean;
 }
 
-interface PaymentForm {
-  paystackPublicKey: string;
-  paystackSecretKey: string;
-}
-
 interface SmtpForm {
   provider: SmtpProvider;
   host: string;
@@ -52,7 +46,6 @@ interface SmtpForm {
 
 const INITIAL_GENERAL: GeneralForm = { orgName: '', logoUrl: null };
 const INITIAL_NOTIFS: NotifChannels = { email: true, teams: false, sms: false, whatsapp: false };
-const INITIAL_PAYMENT: PaymentForm = { paystackPublicKey: '', paystackSecretKey: '' };
 const INITIAL_SMTP: SmtpForm = {
   provider: 'office365', host: '', port: '', encryption: 'tls',
   username: '', password: '', senderName: '', senderEmail: '',
@@ -61,11 +54,10 @@ const INITIAL_SMTP: SmtpForm = {
 interface SavingState {
   general: boolean;
   notifs: boolean;
-  payment: boolean;
   smtp: boolean;
   smtpTest: boolean;
 }
-const INITIAL_SAVING: SavingState = { general: false, notifs: false, payment: false, smtp: false, smtpTest: false };
+const INITIAL_SAVING: SavingState = { general: false, notifs: false, smtp: false, smtpTest: false };
 
 const SMTP_PRESETS: Record<Exclude<SmtpProvider, null>, { host: string; port: string; encryption: SmtpEncryption }> = {
   office365: { host: 'smtp.office365.com', port: '587', encryption: 'tls' },
@@ -141,32 +133,6 @@ function ToggleRow({ icon, label, description, checked, onChange }: ToggleRowPro
   );
 }
 
-/* ── Masked input with eye ──────────────────────────────── */
-interface MaskedInputProps {
-  label: string;
-  placeholder?: string;
-  value: string;
-  onChange: (value: string) => void;
-}
-
-function MaskedInput({ label, placeholder, value, onChange }: MaskedInputProps): ReactElement {
-  const [show, setShow] = useState(false);
-  return (
-    <Input
-      label={label}
-      type={show ? 'text' : 'password'}
-      placeholder={placeholder ?? '••••••••••••••••'}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      rightIcon={
-        <button type="button" className={styles.eyeBtn} onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide' : 'Show'}>
-          {show ? <EyeOff size={15} /> : <Eye size={15} />}
-        </button>
-      }
-    />
-  );
-}
-
 /* ── Page ───────────────────────────────────────────────── */
 export function SettingsPage(): ReactElement {
   const { toast } = useToast();
@@ -190,8 +156,6 @@ export function SettingsPage(): ReactElement {
 
   const [notifChannels, setNotifChannels] = useState<NotifChannels>(INITIAL_NOTIFS);
 
-  const [payment, setPayment] = useState<PaymentForm>(INITIAL_PAYMENT);
-
   const [smtp, setSmtp] = useState<SmtpForm>(INITIAL_SMTP);
   const [smtpShowPassword, setSmtpShowPassword] = useState(false);
   const [smtpTestEmail, setSmtpTestEmail] = useState('');
@@ -203,10 +167,6 @@ export function SettingsPage(): ReactElement {
   function applySettings(data: OrgSettings): void {
     setGeneral({ orgName: data.orgName, logoUrl: data.orgLogoUrl });
     setNotifChannels({ ...data.notifChannels });
-    setPayment({
-      paystackPublicKey: data.paystackPublicKey ?? '',
-      paystackSecretKey: data.paystackSecretKey ?? '',
-    });
     setSmtp({
       provider: data.smtp.provider ?? 'office365',
       host: data.smtp.host ?? '',
@@ -261,19 +221,6 @@ export function SettingsPage(): ReactElement {
       toast({ type: 'error', message: 'Failed to save notification settings' });
     } finally {
       updateSaving({ notifs: false });
-    }
-  }
-
-  async function handleSavePayment(): Promise<void> {
-    updateSaving({ payment: true });
-    try {
-      const updated = await settingsApi.update(payment);
-      applySettings(updated);
-      toast({ type: 'success', message: 'Payment credentials saved' });
-    } catch {
-      toast({ type: 'error', message: 'Failed to save payment credentials' });
-    } finally {
-      updateSaving({ payment: false });
     }
   }
 
@@ -390,31 +337,6 @@ export function SettingsPage(): ReactElement {
             <ToggleRow icon={<Phone size={16} />} label="SMS" description="Send SMS notifications for critical events" checked={notifChannels.sms} onChange={(v) => setNotifChannels((n) => ({ ...n, sms: v }))} />
             <ToggleRow icon={<Phone size={16} />} label="WhatsApp" description="Push notifications via WhatsApp" checked={notifChannels.whatsapp} onChange={(v) => setNotifChannels((n) => ({ ...n, whatsapp: v }))} />
           </div>
-        </SectionCard>
-      )}
-
-      {activeTab === 'payment' && (
-        <SectionCard
-          icon={<CreditCard size={20} />}
-          title="Payment Configuration"
-          description="Connect your Paystack account to enable in-platform payments"
-          onSave={handleSavePayment}
-          saving={saving.payment}
-          saveLabel="Save Credentials"
-        >
-          <>
-            <div className={styles.warningBanner}>
-              <Shield size={15} />
-              Keep your API keys secure. Never share them publicly.
-            </div>
-            <div className={styles.field}>
-              <MaskedInput label="Paystack Public Key" placeholder="pk_live_••••••••••" value={payment.paystackPublicKey} onChange={(v) => setPayment((p) => ({ ...p, paystackPublicKey: v }))} />
-            </div>
-            <div className={styles.field}>
-              <MaskedInput label="Paystack Secret Key" placeholder="sk_live_••••••••••" value={payment.paystackSecretKey} onChange={(v) => setPayment((p) => ({ ...p, paystackSecretKey: v }))} />
-            </div>
-            <p className={styles.payHint}>Test mode keys start with <code>pk_test_</code> and <code>sk_test_</code></p>
-          </>
         </SectionCard>
       )}
 

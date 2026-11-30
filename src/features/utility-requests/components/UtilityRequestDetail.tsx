@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { ArrowLeft, CheckCircle2, XCircle, Ban, Pencil, PackageCheck } from 'lucide-react';
 import { Button } from '@/components/ui/index.js';
 import { Badge } from '@/components/ui/index.js';
 import { EmptyState } from '@/components/shared/EmptyState.js';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog.js';
 import { DataTable } from '@/components/shared/DataTable.js';
 import type { Column } from '@/components/shared/DataTable.js';
 import { useAuthStore } from '@/store/authStore.js';
@@ -39,6 +41,7 @@ export function UtilityRequestDetail({ request, onRefresh }: UtilityRequestDetai
   const { toast } = useToast();
   const rejectModal = useModal();
   const editModal = useModal();
+  const [confirm, setConfirm] = useState<{ kind: 'approve' | 'complete' | 'cancel'; busy: boolean } | null>(null);
 
   const role = currentUser?.role;
   const isRequestor = currentUser?.id === request.requestorId;
@@ -51,6 +54,36 @@ export function UtilityRequestDetail({ request, onRefresh }: UtilityRequestDetai
   const canComplete = isApprover && request.status === 'approved';
   const canCancel = isRequestor && (request.status === 'pending' || request.status === 'approved');
   const canEdit = isRequestor && (request.status === 'pending' || request.status === 'approved');
+
+  const CONFIRM_COPY = {
+    approve: {
+      title: 'Approve this request?',
+      description: `${request.requestorName ?? 'The requestor'} will be notified and the booking is confirmed for the selected time.`,
+      confirm: 'Approve',
+      danger: false,
+    },
+    complete: {
+      title: 'Mark as completed?',
+      description: 'This closes the booking — the utility is treated as returned / no longer in use.',
+      confirm: 'Mark completed',
+      danger: false,
+    },
+    cancel: {
+      title: 'Cancel this request?',
+      description: 'Your booking will be withdrawn and the approver notified. You will need to submit a new request to book it again.',
+      confirm: 'Cancel request',
+      danger: true,
+    },
+  } as const;
+
+  async function runConfirmed(): Promise<void> {
+    if (!confirm) return;
+    setConfirm({ ...confirm, busy: true });
+    if (confirm.kind === 'approve') await approveRequest(request.id);
+    if (confirm.kind === 'complete') await completeRequest(request.id);
+    if (confirm.kind === 'cancel') await cancelRequest(request.id);
+    setConfirm(null);
+  }
 
   async function handleReject(reason: string): Promise<void> {
     await rejectRequest(request.id, reason);
@@ -158,7 +191,7 @@ export function UtilityRequestDetail({ request, onRefresh }: UtilityRequestDetai
           {/* Action bar */}
           <div className={styles.actionBar}>
             {canApprove && (
-              <Button leftIcon={<CheckCircle2 size={14} />} onClick={() => approveRequest(request.id)}>
+              <Button leftIcon={<CheckCircle2 size={14} />} onClick={() => setConfirm({ kind: 'approve', busy: false })}>
                 Approve
               </Button>
             )}
@@ -168,12 +201,12 @@ export function UtilityRequestDetail({ request, onRefresh }: UtilityRequestDetai
               </Button>
             )}
             {canComplete && (
-              <Button variant="secondary" leftIcon={<PackageCheck size={14} />} onClick={() => completeRequest(request.id)}>
+              <Button variant="secondary" leftIcon={<PackageCheck size={14} />} onClick={() => setConfirm({ kind: 'complete', busy: false })}>
                 Mark Completed
               </Button>
             )}
             {canCancel && (
-              <Button variant="ghost" leftIcon={<Ban size={14} />} onClick={() => cancelRequest(request.id)}>
+              <Button variant="ghost" leftIcon={<Ban size={14} />} onClick={() => setConfirm({ kind: 'cancel', busy: false })}>
                 Cancel Request
               </Button>
             )}
@@ -201,6 +234,19 @@ export function UtilityRequestDetail({ request, onRefresh }: UtilityRequestDetai
       </div>
 
       <RejectRequestModal isOpen={rejectModal.isOpen} onClose={rejectModal.close} onReject={handleReject} />
+      {confirm && (
+        <ConfirmDialog
+          isOpen
+          onClose={() => !confirm.busy && setConfirm(null)}
+          onConfirm={() => void runConfirmed()}
+          loading={confirm.busy}
+          title={CONFIRM_COPY[confirm.kind].title}
+          description={CONFIRM_COPY[confirm.kind].description}
+          confirmLabel={CONFIRM_COPY[confirm.kind].confirm}
+          cancelLabel={confirm.kind === 'cancel' ? 'Keep request' : 'Cancel'}
+          danger={CONFIRM_COPY[confirm.kind].danger}
+        />
+      )}
       <EditUtilityRequestModal
         isOpen={editModal.isOpen}
         onClose={editModal.close}

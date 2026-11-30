@@ -70,6 +70,16 @@ export const usersApi = {
     return apiPatch<User>(`/users/${id}`, payload);
   },
 
+  /** Blocks sign-in and ends the user's sessions. Reversible with enable(). */
+  disable: async (id: string): Promise<User> => {
+    return apiPatch<User>(`/users/${id}/disable`);
+  },
+
+  enable: async (id: string): Promise<User> => {
+    return apiPatch<User>(`/users/${id}/enable`);
+  },
+
+  /** Permanent: deletes the login, drops department membership; history is kept. */
   remove: async (id: string): Promise<void> => {
     await apiDelete(`/users/${id}`);
   },

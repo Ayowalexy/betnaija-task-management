@@ -9,6 +9,7 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 import { DataTable } from '@/components/shared/DataTable';
 import type { Column } from '@/components/shared/DataTable';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { PaymentStatusBadge } from './PaymentStatusBadge';
 import styles from './PaymentsPage.module.css';
 
@@ -53,6 +54,7 @@ export function PaymentsPage() {
   }
 
   const [state, setState] = useState({ payments: [] as Payment[], loading: true, total: 0 });
+  const [confirm, setConfirm] = useState<{ kind: 'complete' | 'fail'; payment: Payment; busy: boolean } | null>(null);
   const { payments, loading, total } = state;
 
   async function loadPayments() {
@@ -168,14 +170,14 @@ export function PaymentsPage() {
             <button
               type="button"
               style={{ fontSize: 'var(--font-size-xs)', padding: '2px 8px', cursor: 'pointer', borderRadius: 4, border: '1px solid var(--color-border-default)', background: 'var(--color-bg-subtle)' }}
-              onClick={() => handleComplete(p.id)}
+              onClick={() => setConfirm({ kind: 'complete', payment: p, busy: false })}
             >
               Complete
             </button>
             <button
               type="button"
               style={{ fontSize: 'var(--font-size-xs)', padding: '2px 8px', cursor: 'pointer', borderRadius: 4, border: '1px solid var(--color-error)', color: 'var(--color-error)', background: 'transparent' }}
-              onClick={() => handleFail(p.id)}
+              onClick={() => setConfirm({ kind: 'fail', payment: p, busy: false })}
             >
               Fail
             </button>
@@ -223,6 +225,27 @@ export function PaymentsPage() {
           keyExtractor={(p) => p.id}
           pageSize={8}
           emptyState={<EmptyState title="No payments found" description="No payments match your current filters." />}
+        />
+      )}
+      {confirm && (
+        <ConfirmDialog
+          isOpen
+          onClose={() => !confirm.busy && setConfirm(null)}
+          loading={confirm.busy}
+          onConfirm={async () => {
+            setConfirm({ ...confirm, busy: true });
+            if (confirm.kind === 'complete') await handleComplete(confirm.payment.id);
+            else await handleFail(confirm.payment.id);
+            setConfirm(null);
+          }}
+          title={confirm.kind === 'complete' ? 'Mark payment as completed?' : 'Mark payment as failed?'}
+          description={
+            confirm.kind === 'complete'
+              ? `Confirm that ${confirm.payment.currency ?? ''} ${Number(confirm.payment.amount).toLocaleString()} (ref ${confirm.payment.reference}) has actually been paid. This is recorded in the audit log.`
+              : `Payment ${confirm.payment.reference} will be marked as failed. A new payment will need to be initiated from the ticket.`
+          }
+          confirmLabel={confirm.kind === 'complete' ? 'Mark completed' : 'Mark failed'}
+          danger={confirm.kind === 'fail'}
         />
       )}
     </PageWrapper>

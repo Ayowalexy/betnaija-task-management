@@ -66,6 +66,14 @@ export const ticketsApi = {
     return apiPatch<Ticket>(`/tickets/${id}`, updates);
   },
 
+  link: async (id: string, linkedTicketId: string): Promise<void> => {
+    await apiPost(`/tickets/${id}/links`, { linkedTicketId });
+  },
+
+  unlink: async (id: string, linkedTicketId: string): Promise<void> => {
+    await apiDelete(`/tickets/${id}/links/${linkedTicketId}`);
+  },
+
   assign: async (id: string, assigneeId: string): Promise<Ticket> => {
     return apiPatch<Ticket>(`/tickets/${id}/assign`, { assigneeId });
   },

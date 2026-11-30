@@ -6,7 +6,8 @@ import { useAuthStore } from '../store/authStore';
 export function useNotifications() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  // Analysts get no notifications (insights-only role) — don't poll or open a stream for them.
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated && s.currentUser?.role !== 'analyst');
   const esRef = useRef<EventSource | null>(null);
 
   const fetch = useCallback(async () => {
@@ -25,7 +26,10 @@ export function useNotifications() {
   // SSE for live updates
   useEffect(() => {
     if (!isAuthenticated) return;
+    let disposed = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     const connect = () => {
+      if (disposed) return;
       const es = notificationsApi.createSSEConnection();
       esRef.current = es;
       es.addEventListener('notification', (e) => {
@@ -35,11 +39,15 @@ export function useNotifications() {
       });
       es.onerror = () => {
         es.close();
-        setTimeout(connect, 5000); // reconnect after 5s
+        retry = setTimeout(connect, 5000); // reconnect after 5s
       };
     };
     connect();
-    return () => { esRef.current?.close(); };
+    return () => {
+      disposed = true;
+      clearTimeout(retry);
+      esRef.current?.close();
+    };
   }, [isAuthenticated]);
 
   return { notifications, unreadCount, refresh: fetch };

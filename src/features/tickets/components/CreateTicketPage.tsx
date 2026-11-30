@@ -16,6 +16,7 @@ import { ticketsApi } from '@/api/tickets';
 import type { Department } from '@/types/index';
 import { createTicketSchema, OTHER_REQUEST_TYPE_ID } from '../schemas';
 import type { CreateTicketFormData } from '../schemas';
+import { TicketPriorityBadge } from './TicketPriorityBadge';
 import styles from './CreateTicketPage.module.css';
 
 const PRIORITY_OPTIONS = [
@@ -219,10 +220,9 @@ export function CreateTicketPage() {
   const attachments = watchedValues.attachments ?? [];
   const selectedDept = departments.find((d) => d.id === selectedDeptId) ?? null;
   const requestTypeOptions = useMemo(() => getRequestTypeOptions(selectedDept), [selectedDept]);
-  // Priority is auto-filled from the selected request type's configured priority — locked so
-  // it can't be overridden and drift from the SLA that type is meant to carry. "Other" custom
-  // requests have no request type to derive a priority from, so they stay editable.
-  const priorityLocked = Boolean(selectedRequestTypeId) && selectedRequestTypeId !== OTHER_REQUEST_TYPE_ID;
+  // Priority is auto-filled from the selected request type's configured priority and can't be
+  // overridden (it would drift from the SLA that type carries). Only "Other" custom requests,
+  // which have no request type to derive from, let the requestor pick one.
   const prevDeptIdRef = useRef(selectedDeptId);
 
   useEffect(() => {
@@ -230,6 +230,7 @@ export function CreateTicketPage() {
       prevDeptIdRef.current = selectedDeptId;
       setValue('requestTypeId', '');
       setValue('customRequestTypeName', '');
+      setValue('priority', 'medium');
     }
   }, [selectedDeptId, setValue]);
 
@@ -308,35 +309,20 @@ export function CreateTicketPage() {
                 )}
               />
               <Controller
-                name="priority"
-                control={control}
-                render={({ field }) => (
-                  <Select
-                    label={priorityLocked ? 'Priority * (auto-set by request type)' : 'Priority *'}
-                    options={PRIORITY_OPTIONS}
-                    error={errors.priority?.message}
-                    disabled={priorityLocked}
-                    {...field}
-                  />
-                )}
-              />
-            </div>
-
-            {selectedDeptId && (
-              <Controller
                 name="requestTypeId"
                 control={control}
                 render={({ field }) => (
                   <Select
                     label="Request Type *"
                     options={requestTypeOptions}
-                    placeholder="Select request type…"
+                    placeholder={selectedDeptId ? 'Select request type…' : 'Select a department first'}
                     error={errors.requestTypeId?.message}
+                    disabled={!selectedDeptId}
                     {...field}
                   />
                 )}
               />
-            )}
+            </div>
 
             {selectedRequestTypeId === OTHER_REQUEST_TYPE_ID && (
               <Input
@@ -347,7 +333,32 @@ export function CreateTicketPage() {
               />
             )}
 
-            {selectedDeptId && <SLAInfoBanner dept={selectedDept} requestTypeId={selectedRequestTypeId} />}
+            {/* Priority is derived from the request type, so it only appears once one is chosen:
+                read-only for configured types, editable only for a custom "Other" request. */}
+            {selectedDeptId && selectedRequestTypeId && (
+              selectedRequestTypeId === OTHER_REQUEST_TYPE_ID ? (
+                <Controller
+                  name="priority"
+                  control={control}
+                  render={({ field }) => (
+                    <Select
+                      label="Priority *"
+                      options={PRIORITY_OPTIONS}
+                      error={errors.priority?.message}
+                      {...field}
+                    />
+                  )}
+                />
+              ) : (
+                <div className={styles.priorityReadonly}>
+                  <span className={styles.priorityReadonlyLabel}>Priority</span>
+                  <TicketPriorityBadge priority={watchedValues.priority ?? 'medium'} />
+                  <span className={styles.priorityReadonlyHint}>Set by the “{requestTypeOptions.find((o) => o.value === selectedRequestTypeId)?.label}” request type</span>
+                </div>
+              )
+            )}
+
+            {selectedDeptId && selectedRequestTypeId && <SLAInfoBanner dept={selectedDept} requestTypeId={selectedRequestTypeId} />}
 
             <Textarea
               label="Description *"

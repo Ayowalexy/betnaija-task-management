@@ -1,0 +1,27 @@
+.wrap { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+.label { font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); color: var(--color-text-secondary); }
+.trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  height: 36px; padding: 0 var(--space-3);
+  background: var(--color-bg-elevated); border: 1px solid var(--color-border-default); border-radius: var(--radius-md);
+  color: var(--color-text-primary); font-size: var(--font-size-sm); cursor: pointer; text-align: left;
+}
+.trigger:focus-visible { outline: none; box-shadow: var(--shadow-focus); border-color: var(--color-border-focus); }
+.active { border-color: var(--color-primary); }
+.summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu {
+  position: absolute; top: calc(100% + 4px); left: 0; min-width: 220px; max-height: 300px; overflow-y: auto;
+  background: var(--color-bg-elevated); border: 1px solid var(--color-border-default); border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg); padding: var(--space-1); z-index: var(--z-dropdown);
+}
+.menuActions { display: flex; justify-content: space-between; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--color-border-subtle); margin-bottom: var(--space-1); }
+.menuActions button { background: none; border: none; color: var(--color-primary); font-size: var(--font-size-xs); cursor: pointer; padding: 2px 0; }
+.option {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%;
+  padding: 6px var(--space-2); background: none; border: none; border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm); color: var(--color-text-primary); cursor: pointer; text-align: left;
+}
+.option:hover { background: var(--color-bg-muted); }
+.box { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--color-border-strong); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.boxOn { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.none { padding: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-tertiary); }

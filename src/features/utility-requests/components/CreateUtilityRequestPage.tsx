@@ -112,6 +112,7 @@ export function CreateUtilityRequestPage() {
     handleSubmit,
     control,
     setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<CreateUtilityRequestFormData>({
     resolver: zodResolver(createUtilityRequestSchema),
@@ -142,16 +143,25 @@ export function CreateUtilityRequestPage() {
   }));
   const startTime = watchedValues.startTime ?? '';
 
+  // The department is whichever one manages the chosen utility — derived, not asked for.
+  // Keyed on the resolved ids so it also fills in when the department list loads after the
+  // utility was picked (the old ref-based effect missed that and left the field blank).
+  const managingDeptKey = departmentsForUtility.map((d) => d.id).join(',');
   const prevUtilityIdRef = React.useRef(selectedUtilityId);
 
   React.useEffect(() => {
-    if (prevUtilityIdRef.current === selectedUtilityId) return;
-    prevUtilityIdRef.current = selectedUtilityId;
-    setValue('utilityOptionId', '');
-    const depts = selectedUtilityId ? getDepartmentsForUtility(selectedUtilityId) : [];
-    setValue('departmentId', depts.length === 1 ? depts[0].id : '');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedUtilityId, setValue]);
+    if (prevUtilityIdRef.current !== selectedUtilityId) {
+      prevUtilityIdRef.current = selectedUtilityId;
+      setValue('utilityOptionId', '');
+    }
+    const ids = managingDeptKey ? managingDeptKey.split(',') : [];
+    const current = getValues('departmentId');
+    if (ids.length === 1) {
+      if (current !== ids[0]) setValue('departmentId', ids[0], { shouldValidate: true });
+    } else if (!ids.includes(current)) {
+      setValue('departmentId', '');
+    }
+  }, [selectedUtilityId, managingDeptKey, setValue, getValues]);
 
   React.useEffect(() => {
     if (!startTime || !duration) {
@@ -237,10 +247,13 @@ export function CreateUtilityRequestPage() {
                   />
                 ) : (
                   <div className={styles.deptReadonly}>
-                    <span className={styles.deptReadonlyLabel}>Department</span>
+                    <span className={styles.deptReadonlyLabel}>Department (manages this utility)</span>
                     <span className={styles.deptReadonlyValue}>
-                      {departmentsForUtility[0]?.name ?? '—'}
+                      {departmentsForUtility[0]?.name ?? (departments.length ? 'No department manages this utility' : 'Loading…')}
                     </span>
+                    {errors.departmentId?.message && !departmentsForUtility.length && (
+                      <span className={styles.deptReadonlyLabel} role="alert">{errors.departmentId.message}</span>
+                    )}
                   </div>
                 )}
               </div>

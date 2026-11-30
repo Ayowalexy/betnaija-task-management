@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
-import { ArrowLeft, ExternalLink, ArrowRightLeft, TrendingUp, CheckCircle2, XCircle, CreditCard, Pencil, Check, X, Paperclip, Ban } from 'lucide-react';
+import { ArrowLeft, ArrowRightLeft, TrendingUp, CheckCircle2, XCircle, CreditCard, Pencil, Check, X, Paperclip, Ban } from 'lucide-react';
 import { Modal } from '@/components/ui/index';
-import type { Ticket, TicketStatus } from '@/types/index';
+import type { Ticket } from '@/types/index';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/index';
 import { Avatar } from '@/components/ui/index';
 import { SLACountdown } from '@/components/shared/SLACountdown';
@@ -17,6 +18,9 @@ import { TicketPriorityBadge } from './TicketPriorityBadge';
 import { CommentThread } from './CommentThread';
 import { TransferModal } from './TransferModal';
 import { PaymentModal } from './PaymentModal';
+import { LinkedTickets } from './LinkedTickets';
+import { TICKET_ACTION_COPY } from './ticketActionCopy';
+import type { TicketAction } from './ticketActionCopy';
 import styles from './TicketDetail.module.css';
 
 function formatBytes(bytes: number): string {
@@ -39,6 +43,7 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
   const rejectModal = useModal();
   const [titleEdit, setTitleEdit] = useState({ editing: false, draft: '' });
   const [reject, setReject] = useState({ note: '', submitting: false });
+  const [pending, setPending] = useState<{ action: TicketAction; note: string; submitting: boolean } | null>(null);
 
   if (!ticket) {
     return (
@@ -66,11 +71,6 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
   const canInitiatePayment = isFinance && (isDeptHead || isAssignee) && ticket.status === 'resolved';
   const canReject = (isDeptHead || isAssignee || isAdmin) && ['open', 'in_progress'].includes(ticket.status);
 
-  async function handleStatusChange(_newStatus: TicketStatus) {
-    // Status changes are handled via dedicated action buttons (accept/resolve/close/escalate)
-    // This is left as a no-op since direct status change via badge is no longer supported without an API mapping
-  }
-
   function startEditTitle() {
     setTitleEdit({ editing: true, draft: ticket.title });
   }
@@ -92,46 +92,26 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
     setTitleEdit((s) => ({ ...s, editing: false }));
   }
 
-  async function handleAccept() {
-    if (!currentUser) return;
+  /** Every state-changing action goes through a confirmation first (see ticketActionCopy). */
+  async function runPendingAction() {
+    if (!pending || !currentUser) return;
+    const note = pending.note.trim();
+    setPending((p) => (p ? { ...p, submitting: true } : p));
     try {
-      await ticketsApi.assign(ticket.id, currentUser.id);
-      toast({ type: 'success', message: 'Ticket accepted and assigned to you.' });
+      if (pending.action === 'accept') await ticketsApi.assign(ticket.id, currentUser.id);
+      if (pending.action === 'resolve') await ticketsApi.resolve(ticket.id, note);
+      if (pending.action === 'escalate') await ticketsApi.escalate(ticket.id, note);
+      if (pending.action === 'close') await ticketsApi.close(ticket.id);
+      toast({ type: 'success', message: TICKET_ACTION_COPY[pending.action].success });
+      setPending(null);
       onRefresh();
-    } catch {
-      toast({ type: 'error', message: 'Failed to accept ticket.' });
+    } catch (err) {
+      toast({ type: 'error', message: err instanceof Error ? err.message : TICKET_ACTION_COPY[pending.action].failure });
+      setPending((p) => (p ? { ...p, submitting: false } : p));
     }
   }
 
-  async function handleResolve() {
-    try {
-      await ticketsApi.resolve(ticket.id, '');
-      toast({ type: 'success', message: 'Ticket marked as resolved.' });
-      onRefresh();
-    } catch {
-      toast({ type: 'error', message: 'Failed to resolve ticket.' });
-    }
-  }
-
-  async function handleEscalate() {
-    try {
-      await ticketsApi.escalate(ticket.id, '');
-      toast({ type: 'success', message: 'Ticket escalated.' });
-      onRefresh();
-    } catch {
-      toast({ type: 'error', message: 'Failed to escalate ticket.' });
-    }
-  }
-
-  async function handleClose() {
-    try {
-      await ticketsApi.close(ticket.id);
-      toast({ type: 'success', message: 'Ticket closed.' });
-      onRefresh();
-    } catch {
-      toast({ type: 'error', message: 'Failed to close ticket.' });
-    }
-  }
+  const ask = (action: TicketAction) => setPending({ action, note: '', submitting: false });
 
   async function handleReject() {
     setReject((s) => ({ ...s, submitting: true }));
@@ -245,8 +225,7 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
             <TicketStatusBadge
               status={ticket.status}
               ticketId={ticket.id}
-              onChange={canTransfer ? handleStatusChange : undefined}
-              readOnly={!canTransfer}
+              readOnly
             />
             <TicketPriorityBadge priority={ticket.priority} />
             {ticket.departmentName && (
@@ -324,19 +303,7 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
           </div>
 
           {/* Linked tickets */}
-          {ticket.linkedTicketIds.length > 0 && (
-            <div className={styles.section}>
-              <h4 className={styles.sectionTitle}>Linked Tickets</h4>
-              <div className={styles.linkedChips}>
-                {ticket.linkedTicketIds.map((id) => (
-                  <button key={id} type="button" className={styles.linkedChip} onClick={() => navigate(`/tickets/${id}`)}>
-                    <ExternalLink size={11} aria-hidden="true" />
-                    #{id.toUpperCase()}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          <LinkedTickets ticket={ticket} canEdit={canEditTitle} onChanged={onRefresh} />
 
           {/* Transfer history */}
           {ticket.transferHistory.length > 0 && (
@@ -361,7 +328,7 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
           {/* Action bar */}
           <div className={styles.actionBar}>
             {canAccept && (
-              <Button onClick={handleAccept}>Accept Ticket</Button>
+              <Button onClick={() => ask('accept')}>Accept Ticket</Button>
             )}
             {canTransfer && (
               <Button variant="secondary" leftIcon={<ArrowRightLeft size={14} />} onClick={transferModal.open}>
@@ -369,17 +336,17 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
               </Button>
             )}
             {canResolve && (
-              <Button variant="secondary" leftIcon={<CheckCircle2 size={14} />} onClick={handleResolve}>
+              <Button variant="secondary" leftIcon={<CheckCircle2 size={14} />} onClick={() => ask('resolve')}>
                 Mark Resolved
               </Button>
             )}
             {canEscalate && (
-              <Button variant="secondary" leftIcon={<TrendingUp size={14} />} onClick={handleEscalate}>
+              <Button variant="secondary" leftIcon={<TrendingUp size={14} />} onClick={() => ask('escalate')}>
                 Escalate
               </Button>
             )}
             {canClose && (
-              <Button variant="secondary" leftIcon={<XCircle size={14} />} onClick={handleClose}>
+              <Button variant="secondary" leftIcon={<XCircle size={14} />} onClick={() => ask('close')}>
                 Close Ticket
               </Button>
             )}
@@ -414,6 +381,30 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
         ticketId={ticket.id}
       />
 
+      {pending && (
+        <ConfirmDialog
+          isOpen
+          onClose={() => !pending.submitting && setPending(null)}
+          onConfirm={runPendingAction}
+          loading={pending.submitting}
+          danger={TICKET_ACTION_COPY[pending.action].danger}
+          title={TICKET_ACTION_COPY[pending.action].title}
+          description={TICKET_ACTION_COPY[pending.action].description}
+          confirmLabel={TICKET_ACTION_COPY[pending.action].confirm}
+        >
+          {TICKET_ACTION_COPY[pending.action].noteLabel && (
+            <textarea
+              className={styles.rejectNoteInput}
+              placeholder={TICKET_ACTION_COPY[pending.action].noteLabel}
+              aria-label={TICKET_ACTION_COPY[pending.action].noteLabel}
+              value={pending.note}
+              onChange={(e) => setPending((p) => (p ? { ...p, note: e.target.value } : p))}
+              rows={3}
+            />
+          )}
+        </ConfirmDialog>
+      )}
+
       <Modal
         isOpen={rejectModal.isOpen}
         onClose={() => { rejectModal.close(); setReject((s) => ({ ...s, note: '' })); }}
@@ -424,7 +415,7 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
             <Button variant="secondary" onClick={() => { rejectModal.close(); setReject((s) => ({ ...s, note: '' })); }} disabled={reject.submitting}>
               Cancel
             </Button>
-            <Button variant="danger" onClick={handleReject} loading={reject.submitting}>
+            <Button variant="danger" onClick={handleReject} loading={reject.submitting} disabled={reject.note.trim().length < 5}>
               Confirm Rejection
             </Button>
           </>

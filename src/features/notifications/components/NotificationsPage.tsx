@@ -14,9 +14,9 @@ import { Button, Tabs } from '@/components/ui/index.js';
 import { PageWrapper } from '@/components/layout/PageWrapper.js';
 import styles from './NotificationsPage.module.css';
 
-type FilterTab = 'all' | 'unread' | 'tickets' | 'sla' | 'payments';
+type FilterTab = 'all' | 'unread' | 'tickets' | 'sla';
 
-const FILTER_TABS: FilterTab[] = ['all', 'unread', 'tickets', 'sla', 'payments'];
+const FILTER_TABS: FilterTab[] = ['all', 'unread', 'tickets', 'sla'];
 
 const PAGE_SIZE = 10;
 
@@ -44,7 +44,6 @@ function matchesTab(n: Notification, tab: FilterTab): boolean {
   if (tab === 'unread') return !n.isRead;
   if (tab === 'tickets') return n.type === 'ticket_assigned' || n.type === 'ticket_resolved' || n.type === 'ticket_escalated' || n.type === 'ticket_transferred';
   if (tab === 'sla') return n.type === 'sla_warning';
-  if (tab === 'payments') return n.type === 'payment_initiated';
   return true;
 }
 
@@ -135,7 +134,6 @@ export function NotificationsPage(): ReactElement {
     { id: 'unread', label: 'Unread', count: unreadCount },
     { id: 'tickets', label: 'Tickets' },
     { id: 'sla', label: 'SLA Alerts' },
-    { id: 'payments', label: 'Payments' },
   ];
 
   return (

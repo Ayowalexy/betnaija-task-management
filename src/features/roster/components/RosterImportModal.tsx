@@ -1,0 +1,224 @@
+import { useEffect, useRef, useState } from 'react';
+import type { DragEvent, ReactElement } from 'react';
+import { addDays, format, startOfWeek } from 'date-fns';
+import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Button, Modal } from '@/components/ui/index';
+import { useToast } from '@/hooks/useToast';
+import { usersApi } from '@/api/users';
+import { rosterApi } from '@/api/roster';
+import type { User } from '@/types/index';
+import { parseRosterRows, SAMPLE_HEADERS } from '../rosterImport';
+import type { ParsedShiftRow } from '../rosterImport';
+import styles from './RosterImportModal.module.css';
+
+interface Props {
+  isOpen: boolean;
+  onClose: () => void;
+  departmentId: string;
+  departmentName?: string;
+  onImported: () => void;
+}
+
+const MAX_ROWS = 1000;
+
+export function RosterImportModal({ isOpen, onClose, departmentId, departmentName, onImported }: Props): ReactElement {
+  const { toast } = useToast();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [members, setMembers] = useState<User[]>([]);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [rows, setRows] = useState<ParsedShiftRow[]>([]);
+  const [parsing, setParsing] = useState(false);
+  const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setRows([]);
+    setFileName(null);
+    usersApi.list({ departmentId, limit: 500 }).then((r) => setMembers(r.data)).catch(() => {});
+  }, [isOpen, departmentId]);
+
+  const valid = rows.filter((r) => !r.error);
+  const invalid = rows.length - valid.length;
+
+  /** Sample pre-filled with this department's real people and next week's Monday–Friday. */
+  async function downloadSample() {
+    const XLSX = await import('xlsx');
+    const monday = startOfWeek(addDays(new Date(), 7), { weekStartsOn: 1 });
+    const people = members.filter((m) => m.status === 'active').slice(0, 3);
+    const examples = (people.length ? people : [{ email: 'jane.doe@bet9ja.com', name: 'Jane Doe' } as User]).flatMap((m, i) =>
+      Array.from({ length: 5 }, (_, d) => ({
+        Email: m.email,
+        Name: m.name,
+        Date: format(addDays(monday, d), 'yyyy-MM-dd'),
+        'Start Time': i % 2 === 0 ? '08:00' : '14:00',
+        'End Time': i % 2 === 0 ? '16:00' : '22:00',
+      })),
+    );
+    const wb = XLSX.utils.book_new();
+    const shifts = XLSX.utils.json_to_sheet(examples, { header: [...SAMPLE_HEADERS] });
+    shifts['!cols'] = [{ wch: 30 }, { wch: 22 }, { wch: 12 }, { wch: 11 }, { wch: 11 }];
+    XLSX.utils.book_append_sheet(wb, shifts, 'Shifts');
+    const help = XLSX.utils.aoa_to_sheet([
+      ['Column', 'Required', 'Format', 'Notes'],
+      ['Email', 'Yes', 'name@bet9ja.com', 'Must belong to someone in your department (see the Team sheet)'],
+      ['Name', 'No', 'Text', 'For your reference only — matching is done by email'],
+      ['Date', 'Yes', 'YYYY-MM-DD (or DD/MM/YYYY)', 'One row per person per shift'],
+      ['Start Time', 'Yes', 'HH:MM, 24-hour', 'e.g. 08:00'],
+      ['End Time', 'Yes', 'HH:MM, 24-hour', 'Must be after the start time, e.g. 16:00'],
+      [],
+      ['Only the first sheet is imported. Delete the example rows and add your own.'],
+    ]);
+    help['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 28 }, { wch: 70 }];
+    XLSX.utils.book_append_sheet(wb, help, 'Instructions');
+    const team = XLSX.utils.json_to_sheet(members.filter((m) => m.status === 'active').map((m) => ({ Name: m.name, Email: m.email })));
+    team['!cols'] = [{ wch: 26 }, { wch: 32 }];
+    XLSX.utils.book_append_sheet(wb, team, 'Team');
+    XLSX.writeFile(wb, `roster-template${departmentName ? `-${departmentName.replace(/\W+/g, '-').toLowerCase()}` : ''}.xlsx`);
+  }
+
+  async function handleFile(file: File) {
+    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
+      toast({ type: 'error', message: 'Upload an .xlsx, .xls or .csv file.' });
+      return;
+    }
+    setParsing(true);
+    setFileName(file.name);
+    try {
+      const XLSX = await import('xlsx');
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '', raw: true });
+      if (raw.length > MAX_ROWS) {
+        toast({ type: 'error', message: `That file has ${raw.length} rows — import at most ${MAX_ROWS} at a time.` });
+        setRows([]);
+        return;
+      }
+      const parsed = parseRosterRows(raw, members);
+      if (!parsed.length) toast({ type: 'error', message: 'No shift rows found. Check the column headers match the sample.' });
+      setRows(parsed);
+    } catch {
+      toast({ type: 'error', message: "Couldn't read that file. Is it a valid spreadsheet?" });
+      setRows([]);
+    } finally {
+      setParsing(false);
+    }
+  }
+
+  function onDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setDragOver(false);
+    const f = e.dataTransfer.files[0];
+    if (f) void handleFile(f);
+  }
+
+  async function handleImport() {
+    setImporting({ done: 0, total: valid.length });
+    const failures: ParsedShiftRow[] = [];
+    for (const [i, r] of valid.entries()) {
+      try {
+        await rosterApi.create({ userId: r.userId!, departmentId, date: r.date, startTime: r.startTime, endTime: r.endTime });
+      } catch (err) {
+        failures.push({ ...r, error: err instanceof Error ? err.message : 'Rejected by server' });
+      }
+      setImporting({ done: i + 1, total: valid.length });
+    }
+    setImporting(null);
+    const ok = valid.length - failures.length;
+    if (ok) onImported();
+    if (!failures.length) {
+      toast({ type: 'success', message: `Imported ${ok} shift${ok === 1 ? '' : 's'}.` });
+      onClose();
+    } else {
+      toast({ type: 'error', message: `Imported ${ok}, ${failures.length} failed — see the rows below.` });
+      setRows([...rows.filter((r) => r.error), ...failures]);
+    }
+  }
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={importing ? () => {} : onClose}
+      title="Import roster from Excel"
+      size="lg"
+      closeOnBackdrop={!importing}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={!!importing}>Cancel</Button>
+          <Button onClick={handleImport} disabled={!valid.length || !!importing} loading={!!importing}>
+            {importing ? `Importing ${importing.done}/${importing.total}…` : `Import ${valid.length} shift${valid.length === 1 ? '' : 's'}`}
+          </Button>
+        </>
+      }
+    >
+      <div className={styles.body}>
+        <div className={styles.sample}>
+          <FileSpreadsheet size={20} aria-hidden="true" className={styles.sampleIcon} />
+          <div className={styles.sampleText}>
+            <strong>Start from the sample sheet</strong>
+            <span>Columns: {SAMPLE_HEADERS.join(' · ')}. Pre-filled with your team’s emails and next week’s dates.</span>
+          </div>
+          <Button variant="outline" size="sm" leftIcon={<Download size={14} />} onClick={() => void downloadSample()}>
+            Download sample
+          </Button>
+        </div>
+
+        <div
+          className={`${styles.dropZone} ${dragOver ? styles.dragOver : ''}`}
+          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={onDrop}
+          onClick={() => inputRef.current?.click()}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && inputRef.current?.click()}
+          role="button"
+          tabIndex={0}
+        >
+          <Upload size={28} aria-hidden="true" className={styles.dropIcon} />
+          <p className={styles.dropText}>{parsing ? 'Reading file…' : fileName ?? 'Drag your .xlsx / .csv here, or click to choose'}</p>
+          <p className={styles.dropHint}>Only the first sheet is read · up to {MAX_ROWS} rows</p>
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleFile(f);
+              e.target.value = '';
+            }}
+          />
+        </div>
+
+        {rows.length > 0 && (
+          <>
+            <div className={styles.summary}>
+              <span className={styles.ok}><CheckCircle2 size={14} aria-hidden="true" /> {valid.length} ready</span>
+              {invalid > 0 && <span className={styles.bad}><AlertCircle size={14} aria-hidden="true" /> {invalid} with problems (skipped)</span>}
+            </div>
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr><th>Row</th><th>Person</th><th>Date</th><th>Time</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={`${r.rowNumber}-${r.email}-${r.date}`} className={r.error ? styles.rowBad : undefined}>
+                      <td className={styles.muted}>{r.rowNumber}</td>
+                      <td>
+                        <div>{r.name || '—'}</div>
+                        <div className={styles.muted}>{r.email || '—'}</div>
+                      </td>
+                      <td>{r.date || '—'}</td>
+                      <td>{r.startTime}–{r.endTime}</td>
+                      <td>{r.error ? <span className={styles.bad}>{r.error}</span> : <span className={styles.ok}>Ready</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}

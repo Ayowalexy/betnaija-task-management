@@ -1,14 +1,16 @@
 import { useState, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Upload } from 'lucide-react';
 import { format, addDays, isToday } from 'date-fns';
-import type { Shift } from '@/types/index';
+import type { Shift, User } from '@/types/index';
 import { useAuthStore } from '@/store/authStore';
 import { useToast } from '@/hooks/useToast';
 import { PageWrapper } from '@/components/layout/PageWrapper';
-import { Button, Modal } from '@/components/ui/index';
+import { Button } from '@/components/ui/index';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useRoster } from '../hooks/useRoster';
 import { ShiftBlock } from './ShiftBlock';
 import { AddShiftModal } from './AddShiftModal';
+import { RosterImportModal } from './RosterImportModal';
 import styles from './RosterPage.module.css';
 
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -17,9 +19,11 @@ export function RosterPage() {
   const currentUser = useAuthStore((s) => s.currentUser);
   const { toast } = useToast();
   const departmentId = currentUser?.departmentId ?? 'tech';
-  const { weekStart, weekEnd, nextWeek, prevWeek, currentWeekShifts, addShift, deleteShift, loading } = useRoster(departmentId);
+  const { weekStart, weekEnd, nextWeek, prevWeek, currentWeekShifts, addShift, deleteShift, loading, reload } = useRoster(departmentId);
   const [addOpen, setAddOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<{ shift: Shift; user: User } | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   const weekLabel = `${format(weekStart, 'MMM d')} – ${format(weekEnd, 'MMM d, yyyy')}`;
 
@@ -35,14 +39,19 @@ export function RosterPage() {
     }
   }, [addShift, toast]);
 
-  const handleDeleteShift = useCallback(async (id: string) => {
+  const handleDeleteShift = useCallback(async () => {
+    if (!removeTarget) return;
+    setRemoving(true);
     try {
-      await deleteShift(id);
-      toast({ type: 'success', message: 'Shift removed' });
+      await deleteShift(removeTarget.shift.id);
+      toast({ type: 'success', message: `${removeTarget.user.name} removed from the roster` });
+      setRemoveTarget(null);
     } catch {
       toast({ type: 'error', message: 'Failed to remove shift' });
+    } finally {
+      setRemoving(false);
     }
-  }, [deleteShift, toast]);
+  }, [deleteShift, toast, removeTarget]);
 
   return (
     <PageWrapper
@@ -97,7 +106,7 @@ export function RosterPage() {
                     <p className={styles.noShifts}>No shifts</p>
                   ) : (
                     dayShifts.map((sb) => (
-                      <ShiftBlock key={sb.shift.id} shift={sb.shift} user={sb.user} onDelete={handleDeleteShift} />
+                      <ShiftBlock key={sb.shift.id} shift={sb.shift} user={sb.user} onDelete={() => setRemoveTarget(sb)} />
                     ))
                   )}
                 </div>
@@ -114,16 +123,27 @@ export function RosterPage() {
         departmentId={departmentId}
       />
 
-      <Modal isOpen={importOpen} onClose={() => setImportOpen(false)} title="Import Excel">
-        <div className={styles.importBody}>
-          <div className={styles.dropZone}>
-            <Upload size={32} style={{ marginBottom: 8, opacity: 0.4 }} />
-            <p style={{ margin: 0 }}>Drag and drop your CSV or Excel file here</p>
-          </div>
-          <p className={styles.importNote}>CSV/Excel import is not available in demo mode.</p>
-          <Button variant="ghost" onClick={() => setImportOpen(false)}>Close</Button>
-        </div>
-      </Modal>
+      <RosterImportModal
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        departmentId={departmentId}
+        onImported={reload}
+      />
+
+      <ConfirmDialog
+        isOpen={!!removeTarget}
+        onClose={() => setRemoveTarget(null)}
+        onConfirm={() => void handleDeleteShift()}
+        loading={removing}
+        danger
+        title="Remove from roster?"
+        description={
+          removeTarget
+            ? `${removeTarget.user.name} will be taken off the ${removeTarget.shift.startTime}–${removeTarget.shift.endTime} shift on ${format(new Date(`${removeTarget.shift.date}T00:00:00`), 'EEEE, MMM d')}. Tickets routed by roster will no longer go to them for that shift.`
+            : ''
+        }
+        confirmLabel="Remove shift"
+      />
     </PageWrapper>
   );
 }

@@ -12,6 +12,7 @@ import { Avatar, Badge, Button } from '@/components/ui/index';
 import { profileSchema, changePasswordSchema } from '../schemas';
 import type { ProfileFormData, ChangePasswordFormData } from '../schemas';
 import { usePasswordStrength } from '@/features/auth/hooks/usePasswordStrength';
+import { formatRole } from '@/lib/roles';
 import styles from './ProfilePage.module.css';
 
 /* ── Left column: Avatar card ── */
@@ -20,11 +21,7 @@ function AvatarCard({ profile }: { profile: User | null }): ReactElement {
   const { toast } = useToast();
   const user = profile ?? currentUser;
   if (!user) return <></>;
-  const roleLabel = {
-    root_admin: 'Root Admin',
-    dept_head: 'Dept Head',
-    team_member: 'Team Member',
-  }[user.role];
+  const roleLabel = formatRole(user.role);
 
   function onPhotoClick() {
     toast({ type: 'info', message: 'Change photo is not yet supported.' });

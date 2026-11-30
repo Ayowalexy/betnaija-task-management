@@ -54,7 +54,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
     try {
       const user = await authApi.me();
       set({ currentUser: user, isAuthenticated: true, isInitializing: false });
-      void connectStreamUser(user);
+      if (user.role !== 'analyst') void connectStreamUser(user);
     } catch {
       clearTokens();
       set({ isInitializing: false });
@@ -65,7 +65,8 @@ export const useAuthStore = create<AuthStore>((set) => ({
     await authApi.login(email, password);
     const user = await authApi.me();
     set({ currentUser: user, isAuthenticated: true });
-    void connectStreamUser(user);
+    // Analysts are insights-only: no chat.
+    if (user.role !== 'analyst') void connectStreamUser(user);
   },
 
   logout: async () => {

@@ -15,12 +15,14 @@ interface UseRosterReturn {
   deleteShift: (id: string) => Promise<void>;
   currentWeekShifts: ShiftBlock[];
   loading: boolean;
+  reload: () => void;
 }
 
 export function useRoster(departmentId: string): UseRosterReturn {
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [weekOffset, setWeekOffset] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [nonce, setNonce] = useState(0);
 
   const baseDate = useMemo(() => addWeeks(new Date(), weekOffset), [weekOffset]);
 
@@ -47,7 +49,7 @@ export function useRoster(departmentId: string): UseRosterReturn {
     }).finally(() => {
       setLoading(false);
     });
-  }, [departmentId, weekStart, weekEnd]);
+  }, [departmentId, weekStart, weekEnd, nonce]);
 
   const getWeekShifts = useCallback(
     (date: Date): Shift[] => {
@@ -99,5 +101,7 @@ export function useRoster(departmentId: string): UseRosterReturn {
   const nextWeek = useCallback(() => setWeekOffset((o) => o + 1), []);
   const prevWeek = useCallback(() => setWeekOffset((o) => o - 1), []);
 
-  return { shifts, weekStart, weekEnd, nextWeek, prevWeek, getWeekShifts, addShift, deleteShift, currentWeekShifts, loading };
+  const reload = useCallback(() => setNonce((n) => n + 1), []);
+
+  return { shifts, weekStart, weekEnd, nextWeek, prevWeek, getWeekShifts, addShift, deleteShift, currentWeekShifts, loading, reload };
 }

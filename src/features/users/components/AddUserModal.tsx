@@ -21,9 +21,10 @@ interface AddUserModalProps {
 }
 
 const roleOptions = [
-  { value: 'root_admin', label: 'Root Admin' },
-  { value: 'dept_head', label: 'Dept Head' },
   { value: 'team_member', label: 'Team Member' },
+  { value: 'dept_head', label: 'Department Head' },
+  { value: 'root_admin', label: 'Root Admin' },
+  { value: 'analyst', label: 'Insights Analyst — read-only reports & analytics' },
 ];
 
 export function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModalProps): ReactElement {
@@ -49,7 +50,8 @@ export function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModalProps):
   });
 
   const selectedRole = useWatch({ control, name: 'role' });
-  const isRootAdmin = selectedRole === 'root_admin';
+  // Root admins and analysts work across the whole organisation, not inside one department.
+  const isRootAdmin = selectedRole === 'root_admin' || selectedRole === 'analyst';
 
   function handleClose(): void {
     reset();
@@ -67,7 +69,8 @@ export function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModalProps):
       });
       addToast({ type: 'success', message: 'User added' });
       reset();
-      onSuccess ? onSuccess() : onClose();
+      if (onSuccess) onSuccess();
+      onClose();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create user';
       addToast({ type: 'error', message });
@@ -109,7 +112,7 @@ export function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModalProps):
         />
         <Select
           label="Department"
-          placeholder={isRootAdmin ? 'N/A (Root Admin)' : 'Select a department'}
+          placeholder={isRootAdmin ? 'Not applicable — organisation-wide role' : 'Select a department'}
           options={deptOptions}
           disabled={isRootAdmin}
           error={errors.departmentId?.message}

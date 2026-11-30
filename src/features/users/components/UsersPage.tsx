@@ -17,15 +17,11 @@ import { departmentsApi } from '@/api/departments.js';
 import type { User, Department } from '@/types/index.js';
 import { UserStatusBadge } from './UserStatusBadge.js';
 import { AddUserModal } from './AddUserModal.js';
+import { RemoveUserDialog } from './RemoveUserDialog.js';
+import { EditUserAccessModal } from './EditUserAccessModal.js';
+import { formatRole, ROLE_LABELS } from '@/lib/roles';
 import styles from './UsersPage.module.css';
 
-function formatRole(role: User['role']): string {
-  switch (role) {
-    case 'root_admin': return 'Root Admin';
-    case 'dept_head': return 'Dept Head';
-    case 'team_member': return 'Team Member';
-  }
-}
 
 
 interface UserDetailModalProps {
@@ -61,7 +57,7 @@ function UserDetailModal({ user, onClose, getDeptName }: UserDetailModalProps): 
 }
 
 interface ConfirmTarget {
-  kind: 'suspend' | 'reset';
+  kind: 'suspend' | 'reset' | 'remove';
   id: string;
 }
 
@@ -96,6 +92,8 @@ export function UsersPage(): ReactElement {
 
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
   const [detailUser, setDetailUser] = useState<User | null>(null);
+  const [accessUser, setAccessUser] = useState<User | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const PAGE_LIMIT = 10;
 
@@ -140,39 +138,60 @@ export function UsersPage(): ReactElement {
   ];
   const roleOptions = [
     { value: '', label: 'All Roles' },
-    { value: 'root_admin', label: 'Root Admin' },
-    { value: 'dept_head', label: 'Dept Head' },
-    { value: 'team_member', label: 'Team Member' },
+    ...Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label })),
   ];
   const statusOptions = [
     { value: '', label: 'All Status' },
     { value: 'active', label: 'Active' },
-    { value: 'suspended', label: 'Suspended' },
+    { value: 'suspended', label: 'Disabled' },
   ];
 
   const suspendTarget = confirmTarget?.kind === 'suspend' ? users.find((u) => u.id === confirmTarget.id) : undefined;
+  const removeTarget = confirmTarget?.kind === 'remove' ? (users.find((u) => u.id === confirmTarget.id) ?? null) : null;
 
-  async function handleSuspend(): Promise<void> {
+  async function handleToggleDisabled(): Promise<void> {
     if (!suspendTarget) return;
+    const disabling = suspendTarget.status === 'active';
+    setBusy(true);
     try {
-      const newStatus = suspendTarget.status === 'active' ? 'suspended' : 'active';
-      await usersApi.update(suspendTarget.id, { status: newStatus });
-      addToast({ type: 'success', message: `User ${suspendTarget.status === 'active' ? 'suspended' : 'activated'}` });
+      if (disabling) await usersApi.disable(suspendTarget.id);
+      else await usersApi.enable(suspendTarget.id);
+      addToast({ type: 'success', message: `${suspendTarget.name} ${disabling ? 'disabled — signed out everywhere' : 're-enabled'}` });
       setConfirmTarget(null);
       void fetchUsers();
     } catch (err) {
       addToast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to update user status' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRemove(): Promise<void> {
+    if (!removeTarget) return;
+    setBusy(true);
+    try {
+      await usersApi.remove(removeTarget.id);
+      addToast({ type: 'success', message: `${removeTarget.name} was removed` });
+      setConfirmTarget(null);
+      void fetchUsers();
+    } catch (err) {
+      addToast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to remove user' });
+    } finally {
+      setBusy(false);
     }
   }
 
   async function handleResetPassword(): Promise<void> {
     if (confirmTarget?.kind !== 'reset') return;
+    setBusy(true);
     try {
       await usersApi.resetPassword(confirmTarget.id, crypto.randomUUID().slice(0, 12));
       addToast({ type: 'success', message: 'Password reset email sent' });
       setConfirmTarget(null);
     } catch (err) {
       addToast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to reset password' });
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -206,9 +225,14 @@ export function UsersPage(): ReactElement {
           trigger={<Button variant="ghost" size="sm" aria-label="User actions"><MoreVertical size={15} /></Button>}
           items={[
             { label: 'View Profile', onClick: () => setDetailUser(u) },
-            { label: 'Edit Role', onClick: () => {}, dividerAfter: true },
-            { label: u.status === 'active' ? 'Suspend User' : 'Activate User', onClick: () => setConfirmTarget({ kind: 'suspend', id: u.id }) },
-            { label: 'Reset Password', onClick: () => setConfirmTarget({ kind: 'reset', id: u.id }), dividerAfter: true },
+            ...(isAdmin && u.id !== currentUser?.id
+              ? [
+                  { label: 'Edit role & department', onClick: () => setAccessUser(u), dividerAfter: true },
+                  { label: 'Reset Password', onClick: () => setConfirmTarget({ kind: 'reset', id: u.id }) },
+                  { label: u.status === 'active' ? 'Disable User' : 'Enable User', onClick: () => setConfirmTarget({ kind: 'suspend', id: u.id }), dividerAfter: true },
+                  { label: 'Remove User…', variant: 'danger' as const, onClick: () => setConfirmTarget({ kind: 'remove', id: u.id }) },
+                ]
+              : []),
           ]}
         />
       ),
@@ -243,29 +267,33 @@ export function UsersPage(): ReactElement {
       <UserDetailModal user={detailUser} onClose={() => setDetailUser(null)} getDeptName={getDeptName} />
       <AddUserModal isOpen={addModal.isOpen} onClose={addModal.close} onSuccess={() => void fetchUsers()} />
 
+      <EditUserAccessModal user={accessUser} departments={departments} onClose={() => setAccessUser(null)} onSaved={() => void fetchUsers()} />
+      <RemoveUserDialog user={removeTarget} loading={busy} onClose={() => setConfirmTarget(null)} onConfirm={() => void handleRemove()} />
+
       <ConfirmDialog
-        isOpen={!!confirmTarget}
+        isOpen={confirmTarget?.kind === 'suspend' || confirmTarget?.kind === 'reset'}
         onClose={() => setConfirmTarget(null)}
+        loading={busy}
         onConfirm={() => {
-          if (confirmTarget?.kind === 'suspend') void handleSuspend();
+          if (confirmTarget?.kind === 'suspend') void handleToggleDisabled();
           if (confirmTarget?.kind === 'reset') void handleResetPassword();
         }}
         title={
           confirmTarget?.kind === 'reset'
             ? 'Reset Password'
-            : suspendTarget?.status === 'active' ? 'Suspend User' : 'Activate User'
+            : suspendTarget?.status === 'active' ? 'Disable user?' : 'Enable user?'
         }
         description={
           confirmTarget?.kind === 'reset'
             ? 'Send a password reset email to this user?'
             : suspendTarget?.status === 'active'
-              ? `Suspend ${suspendTarget?.name}? They will lose access immediately.`
-              : `Reactivate ${suspendTarget?.name}? They will regain access.`
+              ? `${suspendTarget?.name} will be signed out everywhere and won't be able to sign in until re-enabled. Their tickets, department and history stay as they are.`
+              : `${suspendTarget?.name} will be able to sign in again.`
         }
         confirmLabel={
           confirmTarget?.kind === 'reset'
             ? 'Send Reset Email'
-            : suspendTarget?.status === 'active' ? 'Suspend' : 'Activate'
+            : suspendTarget?.status === 'active' ? 'Disable user' : 'Enable user'
         }
         danger={confirmTarget?.kind === 'suspend' && suspendTarget?.status === 'active'}
       />
