@@ -1,8 +1,16 @@
+import { cn } from '@/lib/cn';
 import React from 'react';
 import { CheckCircle, XCircle, AlertTriangle, Info, X } from 'lucide-react';
 import type { Toast } from '../../types/index.js';
 import { useUIStore } from '../../store/uiStore.js';
-import styles from './Toast.module.css';
+
+/** Coloured left accent per toast type. */
+const ACCENTS: Record<Toast['type'], string> = {
+  success: 'border-l-3 border-l-success',
+  error: 'border-l-3 border-l-error',
+  warning: 'border-l-3 border-l-warning',
+  info: 'border-l-3 border-l-info',
+};
 
 // ── ToastItem ──────────────────────────────────────────────
 
@@ -27,31 +35,25 @@ export function ToastItem({ toast, onRemove }: ToastItemProps) {
     return () => clearTimeout(timer);
   }, [toast.duration, dismiss]);
 
-  const toastCls = [
-    styles.toast,
-    styles[toast.type],
-    exiting ? styles.toastExiting : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const toastCls = cn('flex items-start gap-3 p-4 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-lg) pointer-events-auto animate-toast-in', ACCENTS[toast.type], exiting && 'animate-toast-out');
 
   const iconMap: Record<Toast['type'], React.ReactElement> = {
-    success: <CheckCircle size={18} className={styles.iconSuccess} />,
-    error: <XCircle size={18} className={styles.iconError} />,
-    warning: <AlertTriangle size={18} className={styles.iconWarning} />,
-    info: <Info size={18} className={styles.iconInfo} />,
+    success: <CheckCircle size={18} className="text-success" />,
+    error: <XCircle size={18} className="text-error" />,
+    warning: <AlertTriangle size={18} className="text-warning" />,
+    info: <Info size={18} className="text-info" />,
   };
 
   return (
     <div className={toastCls} role="alert" aria-live="polite">
-      <span className={styles.icon} aria-hidden="true">
+      <span className="shrink-0 flex items-center justify-center w-5 h-5 mt-px" aria-hidden="true">
         {iconMap[toast.type]}
       </span>
-      <div className={styles.content}>
-        <p className={styles.message}>{toast.message}</p>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium text-text-primary leading-snug [word-break:break-word]">{toast.message}</p>
       </div>
       <button
-        className={styles.closeBtn}
+        className="shrink-0 flex items-center justify-center w-6 h-6 bg-transparent border-0 rounded-sm text-text-tertiary cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary -mt-0.5"
         onClick={dismiss}
         aria-label="Dismiss notification"
       >
@@ -73,7 +75,7 @@ export function ToastContainer() {
   const visible = toasts.slice(-MAX_VISIBLE);
 
   return (
-    <div className={styles.container} aria-label="Notifications" role="region">
+    <div className="fixed bottom-6 right-6 z-(--z-toast) flex flex-col gap-3 pointer-events-none w-90 max-w-[calc(100vw_-_var(--space-8))]" aria-label="Notifications" role="region">
       {visible.map((t) => (
         <ToastItem key={t.id} toast={t} onRemove={removeToast} />
       ))}

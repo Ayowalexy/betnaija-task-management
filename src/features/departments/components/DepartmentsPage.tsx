@@ -8,7 +8,6 @@ import { DEPARTMENTS } from '../../../mocks/departments.js';
 import { useModal } from '../../../hooks/useModal.js';
 import { DepartmentCard } from './DepartmentCard.js';
 import { CreateDepartmentModal } from './CreateDepartmentModal.js';
-import styles from './DepartmentsPage.module.css';
 
 export function DepartmentsPage(): ReactElement {
   const navigate = useNavigate();
@@ -37,36 +36,36 @@ export function DepartmentsPage(): ReactElement {
       subtitle="Manage departments, routing rules, and SLA configurations"
       actions={actions}
     >
-      <div className={styles.page}>
+      <div className="flex flex-col gap-6">
         {/* Summary stat cards */}
-        <div className={styles.summaryRow}>
-          <div className={styles.statBox}>
-            <div className={styles.statIconWrap}>
+        <div className="grid grid-cols-3 gap-4 [@media(max-width:640px)]:grid-cols-[1fr]">
+          <div className="flex items-center gap-4 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm)">
+            <div className="w-11 h-11 rounded-md bg-primary-subtle text-primary flex items-center justify-center shrink-0">
               <Building2 size={20} />
             </div>
-            <div className={styles.statContent}>
-              <span className={styles.statNumber}>{totalDepts}</span>
-              <span className={styles.statLabel}>Total Departments</span>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-2xl font-bold text-text-primary leading-none">{totalDepts}</span>
+              <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">Total Departments</span>
             </div>
           </div>
 
-          <div className={styles.statBox}>
-            <div className={styles.statIconWrap}>
+          <div className="flex items-center gap-4 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm)">
+            <div className="w-11 h-11 rounded-md bg-primary-subtle text-primary flex items-center justify-center shrink-0">
               <Ticket size={20} />
             </div>
-            <div className={styles.statContent}>
-              <span className={styles.statNumber}>{totalActiveTickets}</span>
-              <span className={styles.statLabel}>Active Tickets</span>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-2xl font-bold text-text-primary leading-none">{totalActiveTickets}</span>
+              <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">Active Tickets</span>
             </div>
           </div>
 
-          <div className={styles.statBox}>
-            <div className={styles.statIconWrap}>
+          <div className="flex items-center gap-4 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm)">
+            <div className="w-11 h-11 rounded-md bg-primary-subtle text-primary flex items-center justify-center shrink-0">
               <Users size={20} />
             </div>
-            <div className={styles.statContent}>
-              <span className={styles.statNumber}>{totalMembers}</span>
-              <span className={styles.statLabel}>Total Members</span>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-2xl font-bold text-text-primary leading-none">{totalMembers}</span>
+              <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">Total Members</span>
             </div>
           </div>
         </div>
@@ -84,7 +83,7 @@ export function DepartmentsPage(): ReactElement {
             }
           />
         ) : (
-          <div className={styles.grid}>
+          <div className="grid grid-cols-[repeat(auto-fill,_minmax(280px,_1fr))] gap-5 [@media(max-width:640px)]:grid-cols-[1fr]">
             {DEPARTMENTS.map((dept) => (
               <DepartmentCard key={dept.id} department={dept} onClick={handleCardClick} />
             ))}

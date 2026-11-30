@@ -1,5 +1,5 @@
+import { cn } from '@/lib/cn';
 import React from 'react';
-import styles from './Textarea.module.css';
 
 interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   label?: string;
@@ -42,18 +42,14 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
       [onChange]
     );
 
-    const textareaCls = [
-      styles.textarea,
-      error ? styles.textareaError : '',
-      className ?? '',
-    ]
-      .filter(Boolean)
-      .join(' ');
+    const textareaCls = cn('w-full p-3 font-sans text-sm leading-normal text-text-primary bg-bg-elevated border border-border-default rounded-md outline-none resize-y min-h-20 transition-[border-color,box-shadow] duration-150 ease-ui overflow-hidden placeholder:text-text-placeholder disabled:bg-bg-subtle disabled:text-text-disabled disabled:cursor-not-allowed disabled:resize-none', error
+        ? 'border-error focus:shadow-[0_0_0_3px_rgb(239_68_68/0.2)]'
+        : 'enabled:hover:border-border-strong focus:border-border-focus focus:shadow-(--shadow-focus)', className);
 
     return (
-      <div className={[styles.wrapper, wrapperClassName ?? ''].filter(Boolean).join(' ')}>
+      <div className={cn('flex flex-col gap-1 w-full', wrapperClassName)}>
         {label && (
-          <label htmlFor={textareaId} className={styles.label}>
+          <label htmlFor={textareaId} className="text-sm font-medium text-text-primary leading-tight">
             {label}
           </label>
         )}
@@ -70,12 +66,12 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
           {...rest}
         />
         {error && (
-          <span id={`${textareaId}-error`} className={styles.error} role="alert">
+          <span id={`${textareaId}-error`} className="text-xs text-error leading-normal" role="alert">
             {error}
           </span>
         )}
         {!error && hint && (
-          <span id={`${textareaId}-hint`} className={styles.hint}>
+          <span id={`${textareaId}-hint`} className="text-xs text-text-tertiary leading-normal">
             {hint}
           </span>
         )}

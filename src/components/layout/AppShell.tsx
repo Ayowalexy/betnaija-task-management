@@ -6,7 +6,6 @@ import { ANALYST_ROUTE_PREFIXES } from '@/lib/roles';
 import { useUserStore } from '@/store/userStore';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
-import styles from './AppShell.module.css';
 
 export function AppShell(): ReactElement {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -51,11 +50,11 @@ export function AppShell(): ReactElement {
   }
 
   return (
-    <div className={styles.shell}>
+    <div className="flex h-screen overflow-hidden bg-bg-base">
       <Sidebar />
-      <div className={styles.main}>
+      <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <Topbar />
-        <div className={styles.content}>
+        <div className="flex-1 overflow-y-auto overflow-x-hidden bg-bg-base">
           <Outlet />
         </div>
       </div>

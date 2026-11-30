@@ -12,7 +12,6 @@ import { useToast } from '../../../hooks/useToast.js';
 import { DEPARTMENTS } from '../../../mocks/departments.js';
 import { createUserSchema } from '../schemas.js';
 import type { CreateUserFormData } from '../schemas.js';
-import styles from './AddUserModal.module.css';
 
 interface AddUserModalProps {
   isOpen: boolean;
@@ -94,7 +93,7 @@ export function AddUserModal({ isOpen, onClose }: AddUserModalProps): ReactEleme
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="Add User" size="md" footer={footer}>
-      <form id="add-user-form" onSubmit={handleSubmit(onSubmit)} className={styles.form} noValidate>
+      <form id="add-user-form" onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
         <Input
           label="Full Name"
           placeholder="e.g. Amaka Osei"

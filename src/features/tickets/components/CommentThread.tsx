@@ -1,3 +1,4 @@
+import { cn } from '@/lib/cn';
 import { useState, useRef } from 'react';
 import { Send, Bold, Italic, List, Code, Paperclip, Smile, Reply, Pencil, Trash2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
@@ -9,7 +10,6 @@ import { useTicketStore } from '../../../store/ticketStore';
 import { useAuthStore } from '../../../store/authStore';
 import { getUserById } from '../../../mocks/users';
 import { USERS } from '../../../mocks/users';
-import styles from './CommentThread.module.css';
 
 const REACTIONS = ['👍', '❤️', '😂', '🎉'];
 
@@ -17,9 +17,9 @@ const REACTIONS = ['👍', '❤️', '😂', '🎉'];
 
 function ActivityEntry({ comment }: { comment: Comment }) {
   return (
-    <div className={styles.activity}>
-      <span className={styles.activityPill}>{comment.activityText}</span>
-      <span className={styles.activityTime}>
+    <div className="flex flex-col items-center gap-1">
+      <span className="text-xs text-text-secondary bg-bg-subtle border border-border-default rounded-full py-1 px-3 text-center">{comment.activityText}</span>
+      <span className="text-xs text-text-disabled">
         {formatDistanceToNow(new Date(comment.createdAt), { addSuffix: true })}
       </span>
     </div>
@@ -54,69 +54,69 @@ function CommentItem({ comment, currentUserId, onEdit, onDelete, onReact }: Comm
   if (!author) return null;
 
   return (
-    <div className={styles.comment}>
+    <div className="group/comment flex gap-3 items-start">
       <Avatar initials={author.avatarInitials} color={author.avatarColor} size="sm" name={author.name} />
-      <div className={styles.commentBody}>
-        <div className={styles.commentHeader}>
-          <span className={styles.commentAuthor}>{author.name}</span>
-          <span className={styles.commentTime}>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-baseline gap-2 mb-1">
+          <span className="text-sm font-semibold text-text-primary">{author.name}</span>
+          <span className="text-xs text-text-tertiary">
             {formatDistanceToNow(new Date(comment.createdAt), { addSuffix: true })}
-            {comment.isEdited && <span className={styles.editedTag}> (edited)</span>}
+            {comment.isEdited && <span className="text-text-disabled italic"> (edited)</span>}
           </span>
         </div>
         {editing ? (
-          <div className={styles.editBox}>
+          <div className="flex flex-col gap-2">
             <textarea
-              className={styles.editTextarea}
+              className="w-full py-2 px-3 border border-border-focus rounded-md text-sm font-[inherit] resize-y bg-bg-elevated text-text-primary outline-none shadow-(--shadow-focus)"
               value={editContent}
               onChange={(e) => setEditContent(e.target.value)}
               rows={3}
               autoFocus
             />
-            <div className={styles.editActions}>
+            <div className="flex gap-2">
               <Button size="sm" onClick={submitEdit}>Save</Button>
               <Button size="sm" variant="ghost" onClick={() => { setEditing(false); setEditContent(comment.content); }}>Cancel</Button>
             </div>
           </div>
         ) : (
-          <p className={styles.commentContent}>{comment.content}</p>
+          <p className="text-sm text-text-secondary leading-relaxed m-0 whitespace-pre-wrap [word-break:break-word]">{comment.content}</p>
         )}
         {comment.attachments.length > 0 && (
-          <div className={styles.attachments}>
+          <div className="flex flex-wrap gap-2 mt-2">
             {comment.attachments.map((a) => (
-              <span key={a.id} className={styles.attachChip}>
+              <span key={a.id} className="inline-flex items-center gap-1 text-xs text-primary bg-primary-subtle rounded-sm py-0.5 px-2">
                 <Paperclip size={11} aria-hidden="true" />{a.name}
               </span>
             ))}
           </div>
         )}
         {comment.reactions.length > 0 && (
-          <div className={styles.reactions}>
+          <div className="flex flex-wrap gap-1 mt-2">
             {comment.reactions.map((r) => (
-              <button key={r.emoji} type="button" className={styles.reactionBtn} onClick={() => onReact(comment.id, r.emoji)}>
+              <button key={r.emoji} type="button" className="inline-flex items-center gap-1 text-xs bg-bg-subtle border border-border-default rounded-full py-0.5 px-2 cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-muted" onClick={() => onReact(comment.id, r.emoji)}>
                 {r.emoji} {r.userIds.length}
               </button>
             ))}
           </div>
         )}
-        <div className={styles.commentActions}>
-          <button type="button" className={styles.actionBtn} aria-label="Reply">
+        <div className="flex items-center gap-1 opacity-0 transition-opacity duration-100 ease-ui relative group-hover/comment:opacity-100 mt-2">
+          <button type="button" className="inline-flex items-center justify-center w-6 h-6 border-0 bg-transparent text-text-tertiary rounded-sm cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" aria-label="Reply">
             <Reply size={12} />
           </button>
-          <button type="button" className={styles.actionBtn} onClick={() => setShowReactions((v) => !v)} aria-label="React">
+          <button type="button" className="inline-flex items-center justify-center w-6 h-6 border-0 bg-transparent text-text-tertiary rounded-sm cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" onClick={() => setShowReactions((v) => !v)} aria-label="React">
             <Smile size={12} />
           </button>
           {showReactions && (
-            <div className={styles.reactionPicker}>
+            <div className="flex gap-1 bg-bg-elevated border border-border-default rounded-md p-1 shadow-(--shadow-sm) absolute top-7 left-0 z-(--z-popover)">
               {REACTIONS.map((e) => (
-                <button key={e} type="button" className={styles.emojiBtn} onClick={() => { onReact(comment.id, e); setShowReactions(false); }}>{e}</button>
+                <button key={e} type="button" className="text-[16px] border-0 bg-transparent cursor-pointer p-1 rounded-sm transition-colors duration-100 ease-ui hover:bg-bg-subtle" onClick={() => { onReact(comment.id, e); setShowReactions(false); }}>{e}</button>
               ))}
             </div>
           )}
           {isOwn && (
             <>
-              <button type="button" className={styles.actionBtn} onClick={() => setEditing(true)} aria-label="Edit"><Pencil size={12} /></button>
-              <button type="button" className={`${styles.actionBtn} ${styles.danger}`} onClick={() => setConfirmDelete(true)} aria-label="Delete"><Trash2 size={12} /></button>
+              <button type="button" className="inline-flex items-center justify-center w-6 h-6 border-0 bg-transparent text-text-tertiary rounded-sm cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" onClick={() => setEditing(true)} aria-label="Edit"><Pencil size={12} /></button>
+              <button type="button" className={cn('inline-flex items-center justify-center w-6 h-6 border-0 bg-transparent text-text-tertiary rounded-sm cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary', 'hover:bg-error-bg hover:text-error')} onClick={() => setConfirmDelete(true)} aria-label="Delete"><Trash2 size={12} /></button>
             </>
           )}
         </div>
@@ -191,18 +191,18 @@ function CommentInput({ onSubmit }: CommentInputProps) {
     : [];
 
   return (
-    <div className={styles.inputArea}>
-      <div className={styles.toolbar}>
-        <button type="button" className={styles.toolBtn} onClick={() => insertFormat('**', '**')} title="Bold"><Bold size={13} /></button>
-        <button type="button" className={styles.toolBtn} onClick={() => insertFormat('_', '_')} title="Italic"><Italic size={13} /></button>
-        <button type="button" className={styles.toolBtn} onClick={() => insertFormat('- ', '')} title="List"><List size={13} /></button>
-        <button type="button" className={styles.toolBtn} onClick={() => insertFormat('`', '`')} title="Code"><Code size={13} /></button>
+    <div className="border-t border-t-border-default flex flex-col gap-2 pt-4">
+      <div className="flex gap-1">
+        <button type="button" className="inline-flex items-center justify-center w-7 h-7 border border-border-default bg-bg-elevated rounded-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" onClick={() => insertFormat('**', '**')} title="Bold"><Bold size={13} /></button>
+        <button type="button" className="inline-flex items-center justify-center w-7 h-7 border border-border-default bg-bg-elevated rounded-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" onClick={() => insertFormat('_', '_')} title="Italic"><Italic size={13} /></button>
+        <button type="button" className="inline-flex items-center justify-center w-7 h-7 border border-border-default bg-bg-elevated rounded-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" onClick={() => insertFormat('- ', '')} title="List"><List size={13} /></button>
+        <button type="button" className="inline-flex items-center justify-center w-7 h-7 border border-border-default bg-bg-elevated rounded-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" onClick={() => insertFormat('`', '`')} title="Code"><Code size={13} /></button>
       </div>
-      <div className={styles.inputRow}>
-        <div className={styles.textareaWrap}>
+      <div className="flex gap-3 items-end">
+        <div className="flex-1 relative">
           <textarea
             ref={textareaRef}
-            className={styles.commentTextarea}
+            className="w-full p-3 border border-border-default rounded-md text-sm font-[inherit] resize-y bg-bg-elevated text-text-primary transition-colors duration-100 ease-ui box-border focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
             placeholder="Write a comment… (Ctrl+Enter to send)"
             value={content}
             onChange={handleChange}
@@ -210,9 +210,9 @@ function CommentInput({ onSubmit }: CommentInputProps) {
             rows={3}
           />
           {mentionUsers.length > 0 && (
-            <div className={styles.mentionDropdown}>
+            <div className="absolute bottom-[calc(100%_+_var(--space-1))] left-0 right-0 bg-bg-elevated border border-border-default rounded-md shadow-(--shadow-md) p-1 z-(--z-dropdown)">
               {mentionUsers.map((u) => (
-                <button key={u.id} type="button" className={styles.mentionItem} onClick={() => insertMention(u.name)}>
+                <button key={u.id} type="button" className="flex items-center gap-2 py-2 px-3 border-0 bg-transparent rounded-sm text-sm text-text-primary cursor-pointer w-full text-left transition-colors duration-100 ease-ui hover:bg-bg-subtle" onClick={() => insertMention(u.name)}>
                   <Avatar initials={u.avatarInitials} color={u.avatarColor} size="xs" name={u.name} />
                   {u.name}
                 </button>
@@ -294,11 +294,11 @@ export function CommentThread({ ticketId, comments }: CommentThreadProps) {
   }
 
   return (
-    <div className={styles.thread}>
-      <h3 className={styles.threadTitle}>Conversation</h3>
-      <div className={styles.commentList}>
+    <div className="flex flex-col h-full gap-4">
+      <h3 className="text-base font-semibold text-text-primary m-0 border-b border-b-border-default pb-3">Conversation</h3>
+      <div className="flex flex-col gap-4 flex-1 overflow-y-auto min-h-0">
         {comments.length === 0 && (
-          <p className={styles.empty}>No comments yet. Be the first to respond.</p>
+          <p className="text-sm text-text-tertiary text-center py-8 px-0">No comments yet. Be the first to respond.</p>
         )}
         {comments.map((c) =>
           c.isActivityEntry ? (

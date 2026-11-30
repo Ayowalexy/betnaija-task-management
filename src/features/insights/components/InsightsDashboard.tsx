@@ -18,7 +18,6 @@ import { InsightFiltersBar } from './InsightFiltersBar';
 import { InsightsView } from './InsightsView';
 import { InsightsSkeleton } from './InsightsSkeleton';
 import { ReportBuilderModal } from './reports/ReportBuilderModal';
-import styles from './InsightsDashboard.module.css';
 
 /**
  * The analytics page for every role that has one. What each role sees is defined in
@@ -78,7 +77,7 @@ export function InsightsDashboard(): ReactElement {
       title={title}
       subtitle={subtitle}
       actions={
-        <div className={styles.actions}>
+        <div className="flex flex-wrap gap-2 print:hidden">
           <Button variant="ghost" size="sm" leftIcon={<RefreshCw size={14} />} onClick={reload} disabled={loading}>
             Refresh
           </Button>
@@ -107,7 +106,7 @@ export function InsightsDashboard(): ReactElement {
       />
 
       {data && (
-        <p className={styles.rangeNote}>
+        <p className="text-xs text-text-secondary mb-4">
           {new Date(data.range.from).toLocaleDateString(undefined, { dateStyle: 'medium' })} –{' '}
           {new Date(new Date(data.range.to).getTime() - 1).toLocaleDateString(undefined, { dateStyle: 'medium' })}
           {' · compared with the previous period of equal length · updated '}
@@ -122,7 +121,7 @@ export function InsightsDashboard(): ReactElement {
       ) : !data ? (
         <InsightsSkeleton />
       ) : (
-        <div className={loading ? styles.stale : undefined} aria-busy={loading}>
+        <div className={loading ? 'opacity-55 transition-opacity duration-150 ease-ui pointer-events-none' : undefined} aria-busy={loading}>
           <InsightsView
             data={data}
             sections={filters.sections}

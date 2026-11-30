@@ -6,15 +6,14 @@ import { SERIES } from '../../constants';
 import { fmtNumber, fmtPct } from '../../format';
 import { BarCell, Card, Empty } from './Card';
 import { ChartTooltip } from './ChartTooltip';
-import styles from '../Insights.module.css';
 
 const axis = { fontSize: 11, fill: 'var(--color-text-secondary)' };
 
 function MiniStat({ label, value }: { label: string; value: string }): ReactElement {
   return (
-    <div className={styles.miniStat}>
-      <span className={styles.kpiLabel}>{label}</span>
-      <span className={styles.miniStatValue}>{value}</span>
+    <div className="flex flex-col gap-0.5">
+      <span className="text-xs text-text-secondary font-medium">{label}</span>
+      <span className="text-xl font-bold text-text-primary tabular-nums">{value}</span>
     </div>
   );
 }
@@ -44,7 +43,7 @@ export function UtilitiesPanel({ data }: { data: NonNullable<InsightsData['utili
   const max = Math.max(0, ...data.byUtility.map((u) => u.count));
   return (
     <Card title="Utility requests" subtitle="Bookings of shared utilities (rooms, vehicles, equipment…)">
-      <div className={styles.statRow}>
+      <div className="grid grid-cols-[repeat(auto-fit,_minmax(110px,_1fr))] gap-3">
         <MiniStat label="Requests" value={fmtNumber(data.total)} />
         <MiniStat label="Awaiting decision" value={fmtNumber(data.pending)} />
         <MiniStat label="Approval rate" value={fmtPct(data.approvalRate)} />
@@ -52,19 +51,19 @@ export function UtilitiesPanel({ data }: { data: NonNullable<InsightsData['utili
       {!data.byUtility.length ? (
         <Empty>No utility requests in this period.</Empty>
       ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
+        <div className="overflow-x-auto my-0 -mx-2">
+          <table className="w-full border-collapse text-sm tabular-nums [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:text-text-secondary [&_th]:p-2 [&_th]:border-b [&_th]:border-b-border-default [&_th]:whitespace-nowrap [&_td]:p-2 [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:text-text-primary [&_td]:align-middle [&_tr:last-child_td]:border-b-0">
             <thead>
-              <tr><th>Utility</th><th>Requests</th><th className={styles.num}>Approved</th><th className={styles.num}>Rejected</th><th className={styles.num}>Pending</th></tr>
+              <tr><th>Utility</th><th>Requests</th><th className="text-right! whitespace-nowrap">Approved</th><th className="text-right! whitespace-nowrap">Rejected</th><th className="text-right! whitespace-nowrap">Pending</th></tr>
             </thead>
             <tbody>
               {data.byUtility.map((u) => (
                 <tr key={u.utility}>
-                  <td className={styles.strong}>{u.utility}</td>
+                  <td className="font-semibold">{u.utility}</td>
                   <td><BarCell value={u.count} max={max} /></td>
-                  <td className={styles.num}>{u.approved}</td>
-                  <td className={styles.num}>{u.rejected}</td>
-                  <td className={styles.num}>{u.pending}</td>
+                  <td className="text-right! whitespace-nowrap">{u.approved}</td>
+                  <td className="text-right! whitespace-nowrap">{u.rejected}</td>
+                  <td className="text-right! whitespace-nowrap">{u.pending}</td>
                 </tr>
               ))}
             </tbody>
@@ -80,7 +79,7 @@ export function UsersPanel({ data }: { data: NonNullable<InsightsData['users']> 
   const adoption = data.active ? (100 * data.activeInPeriod) / data.active : null;
   return (
     <Card title="People & adoption" subtitle="Accounts and how many actually used the platform this period" span="wide">
-      <div className={styles.statRow}>
+      <div className="grid grid-cols-[repeat(auto-fit,_minmax(110px,_1fr))] gap-3">
         <MiniStat label="Accounts" value={fmtNumber(data.total)} />
         <MiniStat label="Active accounts" value={fmtNumber(data.active)} />
         <MiniStat label="Disabled" value={fmtNumber(data.suspended)} />
@@ -88,19 +87,19 @@ export function UsersPanel({ data }: { data: NonNullable<InsightsData['users']> 
         <MiniStat label="Adoption" value={fmtPct(adoption)} />
         <MiniStat label="New this period" value={fmtNumber(data.joinedInPeriod)} />
       </div>
-      <div className={styles.grid}>
-        <div className={styles.third} style={{ gridColumn: 'span 4' }}>
-          <table className={styles.table}>
-            <thead><tr><th>Role</th><th className={styles.num}>Users</th></tr></thead>
+      <div className="grid grid-cols-12 gap-4 print:block">
+        <div className="col-span-4 [@media(max-width:1100px)]:col-span-12">
+          <table className="w-full border-collapse text-sm tabular-nums [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:text-text-secondary [&_th]:p-2 [&_th]:border-b [&_th]:border-b-border-default [&_th]:whitespace-nowrap [&_td]:p-2 [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:text-text-primary [&_td]:align-middle [&_tr:last-child_td]:border-b-0">
+            <thead><tr><th>Role</th><th className="text-right! whitespace-nowrap">Users</th></tr></thead>
             <tbody>
               {data.byRole.map((r) => (
-                <tr key={r.label}><td>{formatRole(r.label)}</td><td className={styles.num}>{fmtNumber(r.value)}</td></tr>
+                <tr key={r.label}><td>{formatRole(r.label)}</td><td className="text-right! whitespace-nowrap">{fmtNumber(r.value)}</td></tr>
               ))}
             </tbody>
           </table>
         </div>
-        <div style={{ gridColumn: 'span 8', minWidth: 0 }}>
-          <table className={styles.table}>
+        <div className="col-span-8 min-w-0">
+          <table className="w-full border-collapse text-sm tabular-nums [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:text-text-secondary [&_th]:p-2 [&_th]:border-b [&_th]:border-b-border-default [&_th]:whitespace-nowrap [&_td]:p-2 [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:text-text-primary [&_td]:align-middle [&_tr:last-child_td]:border-b-0">
             <thead><tr><th>Department</th><th>Users</th></tr></thead>
             <tbody>
               {data.byDepartment.map((d) => (

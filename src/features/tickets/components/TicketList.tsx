@@ -18,7 +18,6 @@ import { useAuthStore } from '../../../store/authStore';
 import { TicketFilters } from './TicketFilters';
 import { TicketStatusBadge } from './TicketStatusBadge';
 import { TicketPriorityBadge } from './TicketPriorityBadge';
-import styles from './TicketList.module.css';
 
 interface TicketListProps {
   title: string;
@@ -54,7 +53,7 @@ export function TicketList({
       header: 'ID',
       width: '80px',
       render: (t) => (
-        <span className={styles.idChip}>#{t.id.toUpperCase()}</span>
+        <span className="text-xs font-medium text-text-tertiary font-mono tracking-wide">#{t.id.toUpperCase()}</span>
       ),
     },
     {
@@ -65,10 +64,10 @@ export function TicketList({
         const truncated = t.title.length > 60 ? `${t.title.slice(0, 60)}…` : t.title;
         return t.title.length > 60 ? (
           <Tooltip content={t.title}>
-            <span className={styles.titleCell}>{truncated}</span>
+            <span className="text-sm font-medium text-text-primary overflow-hidden line-clamp-1">{truncated}</span>
           </Tooltip>
         ) : (
-          <span className={styles.titleCell}>{t.title}</span>
+          <span className="text-sm font-medium text-text-primary overflow-hidden line-clamp-1">{t.title}</span>
         );
       },
     },
@@ -91,7 +90,7 @@ export function TicketList({
       width: '130px',
       render: (t) => {
         const dept = getDeptById(t.departmentId);
-        return <span className={styles.deptCell}>{dept?.name ?? t.departmentId}</span>;
+        return <span className="text-sm text-text-secondary">{dept?.name ?? t.departmentId}</span>;
       },
     },
     {
@@ -101,12 +100,12 @@ export function TicketList({
       render: (t) => {
         const user = t.assigneeId ? getUserById(t.assigneeId) : null;
         return user ? (
-          <div className={styles.assigneeCell}>
+          <div className="flex items-center gap-2 text-sm text-text-secondary">
             <Avatar initials={user.avatarInitials} color={user.avatarColor} size="xs" name={user.name} />
             <span>{user.name}</span>
           </div>
         ) : (
-          <span className={styles.unassigned}>Unassigned</span>
+          <span className="text-sm text-text-disabled italic">Unassigned</span>
         );
       },
     },
@@ -127,7 +126,7 @@ export function TicketList({
       width: '100px',
       sortable: true,
       render: (t) => (
-        <span className={styles.dateCell}>{format(new Date(t.createdAt), 'MMM d, yyyy')}</span>
+        <span className="text-xs text-text-tertiary whitespace-nowrap">{format(new Date(t.createdAt), 'MMM d, yyyy')}</span>
       ),
     },
   ];
@@ -144,7 +143,7 @@ export function TicketList({
         </Button>
       }
     >
-      <div className={styles.container}>
+      <div className="flex flex-col gap-3">
         <TicketFilters
           filters={filters}
           onFilterChange={setFilter}

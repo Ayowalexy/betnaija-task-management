@@ -23,7 +23,6 @@ import { useToast } from '../../../hooks/useToast.js';
 import { useModal } from '../../../hooks/useModal.js';
 import type { Ticket as TicketType } from '../../../types/index.js';
 import { getStatusVariant, getPriorityVariant } from '../../../components/ui/index.js';
-import styles from './DepartmentDetailPage.module.css';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -108,7 +107,7 @@ export function DepartmentDetailPage(): ReactElement {
       key: 'id',
       header: 'ID',
       render: (t) => (
-        <span style={{ fontFamily: 'var(--font-family-mono)', fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)' }}>
+        <span className="font-mono text-xs text-text-tertiary">
           #{t.id.slice(0, 8)}
         </span>
       ),
@@ -118,7 +117,7 @@ export function DepartmentDetailPage(): ReactElement {
       key: 'title',
       header: 'Title',
       render: (t) => (
-        <span style={{ fontWeight: 'var(--font-weight-medium)', color: 'var(--color-text-primary)' }}>
+        <span className="font-medium text-text-primary">
           {t.title}
         </span>
       ),
@@ -146,7 +145,7 @@ export function DepartmentDetailPage(): ReactElement {
       key: 'created',
       header: 'Created',
       render: (t) => (
-        <span style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
+        <span className="text-sm text-text-secondary">
           {format(new Date(t.createdAt), 'MMM d, yyyy')}
         </span>
       ),
@@ -157,41 +156,41 @@ export function DepartmentDetailPage(): ReactElement {
   return (
     <PageWrapper title={dept.name} subtitle={dept.description}>
       {/* Info bar */}
-      <div className={styles.infoBar}>
+      <div className="flex items-center flex-wrap gap-4 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm) mb-5">
         {head && (
-          <div className={styles.infoBarItem}>
-            <span className={styles.infoBarLabel}>Head</span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider mr-1">Head</span>
             <Avatar
               initials={head.avatarInitials}
               color={head.avatarColor}
               size="xs"
               name={head.name}
             />
-            <span className={styles.infoBarName}>{head.name}</span>
+            <span className="text-sm font-medium text-text-primary">{head.name}</span>
           </div>
         )}
 
-        <span className={styles.infoBarDivider} aria-hidden="true" />
+        <span className="w-px h-5 bg-border-default shrink-0" aria-hidden="true" />
 
-        <div className={styles.infoBarItem}>
+        <div className="flex items-center gap-2">
           <Badge variant={routingVariant} size="sm">
             {routingLabel}
           </Badge>
         </div>
 
-        <span className={styles.infoBarDivider} aria-hidden="true" />
+        <span className="w-px h-5 bg-border-default shrink-0" aria-hidden="true" />
 
-        <div className={styles.infoBarItem}>
-          <span className={styles.infoBarCount}>
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1 text-sm font-medium text-text-secondary">
             <Ticket size={14} />
             <strong>{dept.activeTicketCount}</strong> active tickets
           </span>
         </div>
 
-        <span className={styles.infoBarDivider} aria-hidden="true" />
+        <span className="w-px h-5 bg-border-default shrink-0" aria-hidden="true" />
 
-        <div className={styles.infoBarItem}>
-          <span className={styles.infoBarCount}>
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1 text-sm font-medium text-text-secondary">
             <Users size={14} />
             <strong>{members.length + 1}</strong> members
           </span>
@@ -199,17 +198,17 @@ export function DepartmentDetailPage(): ReactElement {
       </div>
 
       {/* Tabs */}
-      <div className={styles.tabsWrap}>
+      <div className="mb-6">
         <Tabs tabs={TABS} activeTab={activeTab} onChange={setActiveTab} />
       </div>
 
       {/* ── Overview tab ─────────────────────────── */}
       {activeTab === 'overview' && (
-        <div className={styles.section}>
+        <div className="flex flex-col gap-6">
           {/* SLA Configuration card */}
-          <div className={styles.card}>
-            <h3 className={styles.cardTitle}>SLA Configuration</h3>
-            <div className={styles.slaRow}>
+          <div className="bg-bg-elevated border border-border-default rounded-lg p-5">
+            <h3 className="text-base font-semibold text-text-primary border-b border-b-border-default mb-4 pb-4">SLA Configuration</h3>
+            <div className="grid grid-cols-[1fr_1fr_auto] gap-3 items-end [@media(max-width:600px)]:grid-cols-[1fr]">
               <Input
                 label="Response Time (hours)"
                 type="number"
@@ -226,7 +225,7 @@ export function DepartmentDetailPage(): ReactElement {
                 value={resolutionHours}
                 onChange={(e) => setResolutionHours(e.target.value)}
               />
-              <div className={styles.slaBtnWrap}>
+              <div className="pb-px">
                 <Button leftIcon={<Save size={14} />} onClick={handleSaveSLA} size="sm">
                   Save SLA
                 </Button>
@@ -235,9 +234,9 @@ export function DepartmentDetailPage(): ReactElement {
           </div>
 
           {/* Description card */}
-          <div className={styles.card}>
-            <h3 className={styles.cardTitle}>Department Description</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          <div className="bg-bg-elevated border border-border-default rounded-lg p-5">
+            <h3 className="text-base font-semibold text-text-primary border-b border-b-border-default mb-4 pb-4">Department Description</h3>
+            <div className="flex flex-col gap-3">
               <Textarea
                 label=""
                 rows={3}
@@ -259,16 +258,16 @@ export function DepartmentDetailPage(): ReactElement {
           </div>
 
           {/* Teams Webhook card */}
-          <div className={styles.card}>
-            <h3 className={styles.cardTitle}>Teams Webhook</h3>
-            <div className={styles.webhookRow}>
+          <div className="bg-bg-elevated border border-border-default rounded-lg p-5">
+            <h3 className="text-base font-semibold text-text-primary border-b border-b-border-default mb-4 pb-4">Teams Webhook</h3>
+            <div className="grid grid-cols-[1fr_auto] gap-3 items-end [@media(max-width:600px)]:grid-cols-[1fr]">
               <Input
                 label="Webhook URL"
                 placeholder={dept.teamsWebhook}
                 value={webhook}
                 onChange={(e) => setWebhook(e.target.value)}
               />
-              <div className={styles.slaBtnWrap}>
+              <div className="pb-px">
                 <Button leftIcon={<Save size={14} />} onClick={handleSaveWebhook} size="sm">
                   Save
                 </Button>
@@ -280,11 +279,11 @@ export function DepartmentDetailPage(): ReactElement {
 
       {/* ── Members tab ───────────────────────────── */}
       {activeTab === 'members' && (
-        <div className={styles.section}>
-          <div className={styles.sectionHeader}>
-            <h3 className={styles.sectionTitle}>
+        <div className="flex flex-col gap-6">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <h3 className="text-base font-semibold text-text-primary m-0">
               Members
-              <span style={{ color: 'var(--color-text-tertiary)', fontWeight: 'var(--font-weight-normal)', marginLeft: 'var(--space-2)' }}>
+              <span className="text-text-tertiary font-normal ml-2">
                 ({members.length})
               </span>
             </h3>
@@ -293,7 +292,7 @@ export function DepartmentDetailPage(): ReactElement {
             </Button>
           </div>
 
-          <div className={styles.memberList}>
+          <div className="flex flex-col gap-3">
             {members.length === 0 ? (
               <EmptyState
                 title="No members yet"
@@ -301,7 +300,7 @@ export function DepartmentDetailPage(): ReactElement {
               />
             ) : (
               members.map((member) => (
-                <div key={member.id} className={styles.memberRow}>
+                <div key={member.id} className="flex items-center gap-3 py-3 px-4 bg-bg-elevated border border-border-default rounded-md transition-[border-color,box-shadow] duration-150 ease-ui hover:border-border-strong hover:shadow-(--shadow-sm)">
                   <Avatar
                     initials={member.avatarInitials}
                     color={member.avatarColor}
@@ -310,20 +309,20 @@ export function DepartmentDetailPage(): ReactElement {
                     online={member.isOnline}
                   />
 
-                  <div className={styles.memberInfo}>
-                    <span className={styles.memberName}>{member.name}</span>
-                    <span className={styles.memberEmail}>{member.email}</span>
-                    <div className={styles.memberMeta}>
+                  <div className="flex flex-col gap-0.5 flex-1 min-w-0">
+                    <span className="text-sm font-semibold text-text-primary whitespace-nowrap overflow-hidden text-ellipsis">{member.name}</span>
+                    <span className="text-xs text-text-tertiary">{member.email}</span>
+                    <div className="flex items-center gap-2 mt-1">
                       <Badge variant="default" size="sm">
                         {member.role.replace('_', ' ')}
                       </Badge>
-                      <span className={styles.joinedDate}>
+                      <span className="text-xs text-text-tertiary">
                         Joined {format(new Date(member.joinDate), 'MMM yyyy')}
                       </span>
                     </div>
                   </div>
 
-                  <div className={styles.memberActions}>
+                  <div className="flex items-center gap-2 shrink-0">
                     <Badge
                       variant={member.status === 'active' ? 'success' : 'error'}
                       size="sm"
@@ -333,7 +332,7 @@ export function DepartmentDetailPage(): ReactElement {
                     </Badge>
                     <button
                       type="button"
-                      className={styles.removeBtn}
+                      className="bg-transparent border-0 cursor-pointer text-text-tertiary p-2 rounded-sm flex items-center justify-center transition-colors duration-150 ease-ui leading-[0] hover:text-error hover:bg-error-bg"
                       onClick={() => setRemoveMemberId(member.id)}
                       aria-label={`Remove ${member.name}`}
                     >
@@ -349,7 +348,7 @@ export function DepartmentDetailPage(): ReactElement {
 
       {/* ── Tickets tab ───────────────────────────── */}
       {activeTab === 'tickets' && (
-        <div className={styles.section}>
+        <div className="flex flex-col gap-6">
           <DataTable<TicketType>
             columns={ticketColumns}
             data={deptTickets}
@@ -368,18 +367,18 @@ export function DepartmentDetailPage(): ReactElement {
 
       {/* ── Settings tab ──────────────────────────── */}
       {activeTab === 'settings' && (
-        <div className={styles.section}>
+        <div className="flex flex-col gap-6">
           {/* Webhook card */}
-          <div className={styles.card}>
-            <h3 className={styles.cardTitle}>Teams Webhook</h3>
-            <div className={styles.webhookRow}>
+          <div className="bg-bg-elevated border border-border-default rounded-lg p-5">
+            <h3 className="text-base font-semibold text-text-primary border-b border-b-border-default mb-4 pb-4">Teams Webhook</h3>
+            <div className="grid grid-cols-[1fr_auto] gap-3 items-end [@media(max-width:600px)]:grid-cols-[1fr]">
               <Input
                 label="Webhook URL"
                 placeholder={dept.teamsWebhook}
                 value={webhook}
                 onChange={(e) => setWebhook(e.target.value)}
               />
-              <div className={styles.slaBtnWrap}>
+              <div className="pb-px">
                 <Button leftIcon={<Save size={14} />} onClick={handleSaveWebhook} size="sm">
                   Save
                 </Button>
@@ -388,10 +387,10 @@ export function DepartmentDetailPage(): ReactElement {
           </div>
 
           {/* Danger zone */}
-          <div className={styles.dangerZone}>
-            <div className={styles.dangerBody}>
-              <h3 className={styles.dangerTitle}>Danger Zone</h3>
-              <p className={styles.dangerDesc}>
+          <div className="bg-bg-elevated border border-error-border rounded-lg p-5 flex items-start gap-4">
+            <div className="flex-1">
+              <h3 className="text-base font-semibold text-error mb-1">Danger Zone</h3>
+              <p className="text-sm text-text-secondary m-0">
                 Deleting this department is permanent and cannot be undone. All routing rules
                 and SLA configurations will be lost.
               </p>

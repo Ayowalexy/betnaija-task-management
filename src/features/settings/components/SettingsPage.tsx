@@ -1,3 +1,4 @@
+import { cn } from '@/lib/cn';
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 import {
@@ -9,7 +10,6 @@ import { PageWrapper } from '../../../components/layout/PageWrapper.js';
 import { Tabs, Button, Input } from '../../../components/ui/index.js';
 import { useToast } from '../../../hooks/useToast.js';
 import { DEPARTMENTS } from '../../../mocks/departments.js';
-import styles from './SettingsPage.module.css';
 
 const TABS = [
   { id: 'general',       label: 'General' },
@@ -45,16 +45,16 @@ interface SectionCardProps {
 
 function SectionCard({ icon, title, description, children, onSave, saveLabel = 'Save' }: SectionCardProps): ReactElement {
   return (
-    <div className={styles.card}>
-      <div className={styles.cardHeader}>
-        <span className={styles.cardIconWrap} aria-hidden="true">{icon}</span>
+    <div className="bg-bg-elevated border border-border-default rounded-lg max-w-160 overflow-hidden shadow-(--shadow-sm)">
+      <div className="flex items-start gap-4 py-5 px-6 border-b border-b-border-default bg-bg-subtle">
+        <span className="flex items-center justify-center w-10 h-10 bg-primary-subtle text-primary rounded-md shrink-0" aria-hidden="true">{icon}</span>
         <div>
-          <h3 className={styles.cardTitle}>{title}</h3>
-          <p className={styles.cardDesc}>{description}</p>
+          <h3 className="text-base font-semibold text-text-primary mb-1">{title}</h3>
+          <p className="text-sm text-text-tertiary m-0">{description}</p>
         </div>
       </div>
-      <div className={styles.cardBody}>{children}</div>
-      <div className={styles.cardFooter}>
+      <div className="p-6 flex flex-col gap-5">{children}</div>
+      <div className="flex justify-end py-4 px-6 border-t border-t-border-default bg-bg-subtle">
         <Button leftIcon={<Save size={14} />} onClick={onSave}>{saveLabel}</Button>
       </div>
     </div>
@@ -72,23 +72,23 @@ interface ToggleRowProps {
 
 function ToggleRow({ icon, label, description, checked, onChange }: ToggleRowProps): ReactElement {
   return (
-    <label className={styles.toggleRow}>
-      <span className={styles.toggleRowLeft}>
-        <span className={styles.channelIcon} aria-hidden="true">{icon}</span>
+    <label className="flex items-center justify-between min-h-14 py-0 px-1 cursor-pointer border-b border-b-border-default last:border-b-0">
+      <span className="flex items-center gap-3">
+        <span className="flex items-center justify-center w-9 h-9 bg-bg-subtle rounded-md text-text-secondary shrink-0" aria-hidden="true">{icon}</span>
         <span>
-          <span className={styles.channelLabel}>{label}</span>
-          <span className={styles.channelDesc}>{description}</span>
+          <span className="block text-sm font-medium text-text-primary">{label}</span>
+          <span className="block text-xs text-text-tertiary">{description}</span>
         </span>
       </span>
-      <span className={[styles.toggleTrack, checked ? styles.toggleOn : ''].filter(Boolean).join(' ')}>
+      <span className={cn('relative inline-flex items-center w-10.5 h-6 rounded-[12px] bg-border-default transition-colors duration-150 ease-ui shrink-0', checked && 'bg-primary')}>
         <input
           type="checkbox"
-          className={styles.toggleInput}
+          className="absolute opacity-0 w-0 h-0"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
           aria-label={label}
         />
-        <span className={styles.toggleThumb} />
+        <span className={cn('absolute left-[3px] size-4.5 rounded-full bg-bg-elevated shadow-[0_1px_3px_rgba(0,0,0,0.2)] transition-transform duration-150 ease-ui', checked && 'translate-x-4.5')} />
       </span>
     </label>
   );
@@ -146,7 +146,7 @@ export function SettingsPage(): ReactElement {
 
   return (
     <PageWrapper title="Settings" subtitle="Configure global platform settings">
-      <div className={styles.tabsWrap}>
+      <div className="mb-6">
         <Tabs tabs={TABS} activeTab={activeTab} onChange={setActiveTab} />
       </div>
 
@@ -158,15 +158,15 @@ export function SettingsPage(): ReactElement {
           onSave={() => toast({ type: 'success', message: 'General settings saved' })}
         >
           <>
-            <div className={styles.field}>
+            <div className="w-full">
               <Input label="Organization Name" placeholder="FlowDesk Corp" value={orgName} onChange={(e) => setOrgName(e.target.value)} />
             </div>
             <div>
-              <span className={styles.fieldLabel}>Organization Logo</span>
-              <div className={styles.logoBox}>
-                <Upload size={22} className={styles.logoIcon} />
-                <span className={styles.logoText}>Click to upload logo</span>
-                <span className={styles.logoHint}>PNG, SVG or JPG, max 2MB</span>
+              <span className="block text-sm font-medium text-text-primary mb-2">Organization Logo</span>
+              <div className="group/logo-box flex flex-col items-center justify-center gap-2 w-40 h-20 border-2 border-dashed border-border-default rounded-md cursor-pointer transition-colors duration-150 ease-ui hover:border-primary hover:bg-primary-subtle">
+                <Upload size={22} className="text-text-tertiary group-hover/logo-box:text-primary" />
+                <span className="text-xs font-medium text-text-secondary">Click to upload logo</span>
+                <span className="text-xs text-text-tertiary">PNG, SVG or JPG, max 2MB</span>
               </div>
             </div>
           </>
@@ -180,7 +180,7 @@ export function SettingsPage(): ReactElement {
           description="Choose how your team receives platform notifications"
           onSave={() => toast({ type: 'success', message: 'Notification preferences saved' })}
         >
-          <div className={styles.toggleGroup}>
+          <div className="flex flex-col">
             <ToggleRow icon={<Mail size={16} />} label="Email" description="Receive notifications via email" checked={notifEmail} onChange={setNotifEmail} />
             <ToggleRow icon={<MessageSquare size={16} />} label="Microsoft Teams" description="Send alerts to Teams channels" checked={notifTeams} onChange={setNotifTeams} />
             <ToggleRow icon={<Phone size={16} />} label="WhatsApp" description="Push notifications via WhatsApp" checked={notifWhatsapp} onChange={setNotifWhatsapp} />
@@ -196,22 +196,22 @@ export function SettingsPage(): ReactElement {
           onSave={() => toast({ type: 'success', message: 'SLA defaults saved' })}
           saveLabel="Save All"
         >
-          <div className={styles.slaTable}>
-            <div className={styles.slaHeader}>
+          <div className="flex flex-col">
+            <div className="grid grid-cols-[1fr_130px_130px] gap-3 py-2 px-4 text-xs font-semibold text-text-tertiary uppercase tracking-wider border-b border-b-border-default">
               <span>Department</span>
               <span>Response (hrs)</span>
               <span>Resolution (hrs)</span>
             </div>
             {slaValues.map((row, i) => (
-              <div key={row.id} className={[styles.slaRow, i % 2 === 0 ? styles.slaRowAlt : ''].filter(Boolean).join(' ')}>
-                <span className={styles.deptName}>{row.name}</span>
+              <div key={row.id} className={cn('grid grid-cols-[1fr_130px_130px] gap-3 items-center py-3 px-4 border-b border-b-border-default last:border-b-0', i % 2 === 0 && 'bg-bg-subtle')}>
+                <span className="text-sm font-semibold text-text-primary">{row.name}</span>
                 <Input
                   type="number"
                   step="0.5"
                   min="0.5"
                   value={row.responseHours}
                   onChange={(e) => updateSla(row.id, 'responseHours', parseFloat(e.target.value) || 0)}
-                  wrapperClassName={styles.slaInput}
+                  wrapperClassName={'w-full'}
                 />
                 <Input
                   type="number"
@@ -219,7 +219,7 @@ export function SettingsPage(): ReactElement {
                   min="1"
                   value={row.resolutionHours}
                   onChange={(e) => updateSla(row.id, 'resolutionHours', parseFloat(e.target.value) || 0)}
-                  wrapperClassName={styles.slaInput}
+                  wrapperClassName={'w-full'}
                 />
               </div>
             ))}
@@ -238,24 +238,24 @@ export function SettingsPage(): ReactElement {
           <>
             {/* Provider presets */}
             <div>
-              <span className={styles.fieldLabel}>Mail Provider</span>
-              <div className={styles.smtpProviders}>
+              <span className="block text-sm font-medium text-text-primary mb-2">Mail Provider</span>
+              <div className="grid grid-cols-3 gap-3 mt-2">
                 {(Object.keys(SMTP_PROVIDER_LABELS) as SmtpProvider[]).map((key) => (
                   <button
                     key={key}
                     type="button"
-                    className={[styles.smtpProvider, smtpProvider === key ? styles.smtpProviderActive : ''].filter(Boolean).join(' ')}
+                    className={cn('flex flex-col gap-1 py-3 px-4 border-[1.5px] border-border-default rounded-md bg-bg-subtle cursor-pointer text-left transition-colors duration-150 ease-ui hover:border-primary hover:bg-primary-subtle', smtpProvider === key && 'border-primary bg-primary-subtle')}
                     onClick={() => selectSmtpProvider(key)}
                   >
-                    <span className={styles.smtpProviderName}>{SMTP_PROVIDER_LABELS[key].name}</span>
-                    <span className={styles.smtpProviderSub}>{SMTP_PROVIDER_LABELS[key].sub}</span>
+                    <span className={cn('text-sm font-semibold text-text-primary', smtpProvider === key && 'text-primary')}>{SMTP_PROVIDER_LABELS[key].name}</span>
+                    <span className="text-xs text-text-tertiary font-mono">{SMTP_PROVIDER_LABELS[key].sub}</span>
                   </button>
                 ))}
               </div>
             </div>
 
             {/* Host + Port */}
-            <div className={styles.smtpGrid}>
+            <div className="grid grid-cols-[1fr_1fr] gap-4 items-start">
               <Input
                 label="SMTP Host"
                 placeholder="smtp.example.com"
@@ -268,15 +268,15 @@ export function SettingsPage(): ReactElement {
                 placeholder="587"
                 value={smtpPort}
                 onChange={(e) => setSmtpPort(e.target.value)}
-                wrapperClassName={styles.smtpPortField}
+                wrapperClassName={'w-full'}
               />
             </div>
 
             {/* Encryption */}
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>Encryption</span>
+            <div className="w-full">
+              <span className="block text-sm font-medium text-text-primary mb-2">Encryption</span>
               <select
-                className={styles.smtpSelect}
+                className="w-full py-[9px] px-3 border border-border-default rounded-md text-sm text-text-primary bg-bg-elevated select-chevron cursor-pointer focus:outline-none focus:border-primary focus:shadow-[0_0_0_3px_var(--color-primary-subtle)] pr-8"
                 value={smtpEncryption}
                 onChange={(e) => setSmtpEncryption(e.target.value as SmtpEncryption)}
               >
@@ -287,7 +287,7 @@ export function SettingsPage(): ReactElement {
             </div>
 
             {/* Auth credentials */}
-            <div className={styles.field}>
+            <div className="w-full">
               <Input
                 label="Username / Account Email"
                 type="email"
@@ -296,7 +296,7 @@ export function SettingsPage(): ReactElement {
                 onChange={(e) => setSmtpUsername(e.target.value)}
               />
             </div>
-            <div className={styles.field}>
+            <div className="w-full">
               <Input
                 label="Password / App Password"
                 type={smtpShowPassword ? 'text' : 'password'}
@@ -304,19 +304,19 @@ export function SettingsPage(): ReactElement {
                 value={smtpPassword}
                 onChange={(e) => setSmtpPassword(e.target.value)}
                 rightIcon={
-                  <button type="button" className={styles.eyeBtn} onClick={() => setSmtpShowPassword((s) => !s)} aria-label={smtpShowPassword ? 'Hide' : 'Show'}>
+                  <button type="button" className="bg-transparent border-0 cursor-pointer text-text-tertiary flex items-center p-0 transition-colors duration-150 ease-ui hover:text-text-primary" onClick={() => setSmtpShowPassword((s) => !s)} aria-label={smtpShowPassword ? 'Hide' : 'Show'}>
                     {smtpShowPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                   </button>
                 }
               />
-              <p className={styles.smtpHint}>For Gmail, use an App Password instead of your account password.</p>
+              <p className="text-xs text-text-tertiary mt-1">For Gmail, use an App Password instead of your account password.</p>
             </div>
 
             {/* Sender identity */}
-            <div className={styles.smtpDivider}>
+            <div className="flex items-center gap-3 text-text-tertiary text-xs font-semibold uppercase tracking-wider before:flex-1 before:h-px before:bg-border-default after:flex-1 after:h-px after:bg-border-default">
               <span>Sender Identity</span>
             </div>
-            <div className={styles.smtpGrid}>
+            <div className="grid grid-cols-[1fr_1fr] gap-4 items-start">
               <Input
                 label="Sender Name"
                 placeholder="Bet9ja Support"
@@ -333,17 +333,17 @@ export function SettingsPage(): ReactElement {
             </div>
 
             {/* Test email */}
-            <div className={styles.smtpDivider}>
+            <div className="flex items-center gap-3 text-text-tertiary text-xs font-semibold uppercase tracking-wider before:flex-1 before:h-px before:bg-border-default after:flex-1 after:h-px after:bg-border-default">
               <span>Send Test Email</span>
             </div>
-            <div className={styles.smtpTestRow}>
+            <div className="flex items-end gap-3">
               <Input
                 label=""
                 type="email"
                 placeholder="recipient@example.com"
                 value={smtpTestEmail}
                 onChange={(e) => setSmtpTestEmail(e.target.value)}
-                wrapperClassName={styles.smtpTestInput}
+                wrapperClassName={'flex-1'}
               />
               <Button
                 variant="outline"

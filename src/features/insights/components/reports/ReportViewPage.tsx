@@ -19,7 +19,6 @@ import { InsightsSkeleton } from '../InsightsSkeleton';
 import { ReportBuilderModal } from './ReportBuilderModal';
 import { ShareReportModal } from './ShareReportModal';
 import { periodLabel } from '../../reportLabels';
-import styles from './Reports.module.css';
 
 export function ReportViewPage(): ReactElement {
   const { id = '' } = useParams();
@@ -78,7 +77,7 @@ export function ReportViewPage(): ReactElement {
       title={report?.name ?? 'Report'}
       subtitle={report?.description ?? undefined}
       actions={
-        <div className={styles.actions}>
+        <div className="flex flex-wrap gap-2 print:hidden">
           <Button variant="ghost" size="sm" leftIcon={<ArrowLeft size={14} />} onClick={() => navigate('/reports')}>All reports</Button>
           <Button variant="outline" size="sm" leftIcon={<Printer size={14} />} onClick={() => window.print()} disabled={!data}>Print / PDF</Button>
           <Button variant="outline" size="sm" leftIcon={<FileSpreadsheet size={14} />} onClick={handleExport} loading={exporting} disabled={!data}>Export Excel</Button>
@@ -88,11 +87,11 @@ export function ReportViewPage(): ReactElement {
       }
     >
       {report && (
-        <div className={styles.viewHeader}>
-          <span className={styles.chip}>{periodLabel(report)}</span>
-          <span className={styles.chip}>{deptNames || 'All departments'}</span>
-          {!!report.config.priorities?.length && <span className={styles.chip}>Priority: {report.config.priorities.join(', ')}</span>}
-          {!!report.config.statuses?.length && <span className={styles.chip}>Status: {report.config.statuses.join(', ').replace(/_/g, ' ')}</span>}
+        <div className="flex flex-wrap gap-2 items-center text-xs text-text-secondary mb-4">
+          <span className="text-xs py-0.5 px-2 rounded-full bg-bg-muted text-text-secondary">{periodLabel(report)}</span>
+          <span className="text-xs py-0.5 px-2 rounded-full bg-bg-muted text-text-secondary">{deptNames || 'All departments'}</span>
+          {!!report.config.priorities?.length && <span className="text-xs py-0.5 px-2 rounded-full bg-bg-muted text-text-secondary">Priority: {report.config.priorities.join(', ')}</span>}
+          {!!report.config.statuses?.length && <span className="text-xs py-0.5 px-2 rounded-full bg-bg-muted text-text-secondary">Status: {report.config.statuses.join(', ').replace(/_/g, ' ')}</span>}
           <span>by {report.ownerName ?? 'Unknown'}</span>
         </div>
       )}
@@ -101,7 +100,7 @@ export function ReportViewPage(): ReactElement {
       ) : !report || !data ? (
         <InsightsSkeleton />
       ) : (
-        <div style={{ opacity: loading ? 0.55 : 1 }} aria-busy={loading}>
+        <div className={loading ? 'opacity-55' : undefined} aria-busy={loading}>
           <InsightsView data={data} sections={report.config.sections} />
         </div>
       )}

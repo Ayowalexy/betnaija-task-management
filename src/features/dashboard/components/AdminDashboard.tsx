@@ -10,7 +10,6 @@ import { TICKETS } from '../../../mocks/tickets';
 import { PageWrapper } from '../../../components/layout/PageWrapper';
 import { Button, Modal } from '../../../components/ui/index';
 import { StatCard } from './StatCard';
-import styles from './AdminDashboard.module.css';
 
 export function AdminDashboard() {
   const [reportOpen, setReportOpen] = useState(false);
@@ -39,16 +38,16 @@ export function AdminDashboard() {
         </Button>
       }
     >
-      <div className={styles.statsGrid}>
+      <div className="grid grid-cols-4 gap-4 mb-6">
         <StatCard title="Total Tickets" value={total} icon={<Ticket size={20} color="var(--color-primary)" />} iconBg="var(--color-primary-subtle)" trend={{ value: 12, label: 'this month' }} />
         <StatCard title="Open Tickets" value={open} icon={<Activity size={20} color="var(--color-info)" />} iconBg="var(--color-info-bg)" />
         <StatCard title="In Progress" value={inProgress} icon={<Clock size={20} color="var(--color-warning)" />} iconBg="var(--color-warning-bg)" />
         <StatCard title="SLA Breached" value={breached} icon={<AlertCircle size={20} color="var(--color-error)" />} iconBg="var(--color-error-bg)" trend={{ value: -5, label: 'vs last month' }} />
       </div>
 
-      <div className={styles.chartsRow}>
-        <div className={styles.card}>
-          <h3 className={styles.cardTitle}>Monthly Ticket Volume</h3>
+      <div className="grid grid-cols-[2fr_1fr_1fr] gap-4 mb-6">
+        <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
+          <h3 className="text-sm font-semibold text-text-primary mb-4">Monthly Ticket Volume</h3>
           <ResponsiveContainer width="100%" height={200}>
             <LineChart data={ANALYTICS.monthlyVolume}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border-subtle)" />
@@ -60,8 +59,8 @@ export function AdminDashboard() {
           </ResponsiveContainer>
         </div>
 
-        <div className={styles.card}>
-          <h3 className={styles.cardTitle}>SLA Compliance by Dept</h3>
+        <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
+          <h3 className="text-sm font-semibold text-text-primary mb-4">SLA Compliance by Dept</h3>
           <ResponsiveContainer width="100%" height={200}>
             <BarChart data={ANALYTICS.slaCompliance} layout="vertical">
               <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border-subtle)" />
@@ -73,8 +72,8 @@ export function AdminDashboard() {
           </ResponsiveContainer>
         </div>
 
-        <div className={styles.card}>
-          <h3 className={styles.cardTitle}>Tickets by Status</h3>
+        <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
+          <h3 className="text-sm font-semibold text-text-primary mb-4">Tickets by Status</h3>
           <ResponsiveContainer width="100%" height={200}>
             <PieChart>
               <Pie data={ANALYTICS.ticketsByStatus} dataKey="value" nameKey="label" cx="50%" cy="50%" innerRadius={45} outerRadius={70}>
@@ -89,31 +88,31 @@ export function AdminDashboard() {
         </div>
       </div>
 
-      <div className={styles.tablesRow}>
-        <div className={styles.card}>
-          <h3 className={styles.cardTitle}>Overdue Tickets</h3>
-          <table className={styles.table}>
+      <div className="grid grid-cols-[1fr_1fr] gap-4 mb-6">
+        <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
+          <h3 className="text-sm font-semibold text-text-primary mb-4">Overdue Tickets</h3>
+          <table className="w-full border-collapse text-xs [&_th]:text-left [&_th]:py-2 [&_th]:px-3 [&_th]:text-text-tertiary [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-wider [&_th]:border-b [&_th]:border-b-border-default [&_td]:py-2 [&_td]:px-3 [&_td]:text-text-primary [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:align-middle [&_tr:last-child_td]:border-b-0 [&_tr:hover_td]:bg-bg-subtle">
             <thead><tr><th>Ticket</th><th>Dept</th><th>Status</th></tr></thead>
             <tbody>
               {overdue.map((t) => (
                 <tr key={t.id}>
-                  <td><Link to={`/tickets/${t.id}`} className={styles.ticketLink}>{t.title.slice(0, 28)}…</Link></td>
+                  <td><Link to={`/tickets/${t.id}`} className="text-primary no-underline font-medium hover:underline">{t.title.slice(0, 28)}…</Link></td>
                   <td>{t.departmentId}</td>
-                  <td><span className={styles.overdueBadge}>{t.status}</span></td>
+                  <td><span className="inline-flex py-0.5 px-1.5 rounded-full bg-error-bg text-error text-[10px] font-semibold">{t.status}</span></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
 
-        <div className={styles.card}>
-          <h3 className={styles.cardTitle}>Tickets Due This Week</h3>
-          <table className={styles.table}>
+        <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
+          <h3 className="text-sm font-semibold text-text-primary mb-4">Tickets Due This Week</h3>
+          <table className="w-full border-collapse text-xs [&_th]:text-left [&_th]:py-2 [&_th]:px-3 [&_th]:text-text-tertiary [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-wider [&_th]:border-b [&_th]:border-b-border-default [&_td]:py-2 [&_td]:px-3 [&_td]:text-text-primary [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:align-middle [&_tr:last-child_td]:border-b-0 [&_tr:hover_td]:bg-bg-subtle">
             <thead><tr><th>Ticket</th><th>Priority</th><th>Status</th></tr></thead>
             <tbody>
               {dueThisWeek.slice(0, 5).map((t) => (
                 <tr key={t.id}>
-                  <td><Link to={`/tickets/${t.id}`} className={styles.ticketLink}>{t.title.slice(0, 28)}…</Link></td>
+                  <td><Link to={`/tickets/${t.id}`} className="text-primary no-underline font-medium hover:underline">{t.title.slice(0, 28)}…</Link></td>
                   <td>{t.priority}</td>
                   <td>{t.status.replace('_', ' ')}</td>
                 </tr>
@@ -128,22 +127,22 @@ export function AdminDashboard() {
         onClose={() => setReportOpen(false)}
         title="Generate PDF Report"
         footer={
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <div className="flex gap-2 justify-end">
             <Button variant="ghost" onClick={() => setReportOpen(false)}>Cancel</Button>
             <Button variant="primary" onClick={() => { window.print(); setReportOpen(false); }}>Download</Button>
           </div>
         }
       >
-        <div className={styles.modalBody}>
-          <p style={{ margin: 0, fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>Select a date range for the report.</p>
-          <div className={styles.dateRow}>
+        <div className="flex flex-col gap-4">
+          <p className="m-0 text-sm text-text-secondary">Select a date range for the report.</p>
+          <div className="grid grid-cols-[1fr_1fr] gap-3">
             <div>
-              <label className={styles.dateLabel}>From</label>
-              <input className={styles.dateInput} type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+              <label className="text-xs font-medium text-text-secondary block mb-1">From</label>
+              <input className="w-full py-2 px-3 border border-border-default rounded-md bg-bg-subtle text-text-primary text-sm outline-none box-border" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
             </div>
             <div>
-              <label className={styles.dateLabel}>To</label>
-              <input className={styles.dateInput} type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+              <label className="text-xs font-medium text-text-secondary block mb-1">To</label>
+              <input className="w-full py-2 px-3 border border-border-default rounded-md bg-bg-subtle text-text-primary text-sm outline-none box-border" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
             </div>
           </div>
         </div>

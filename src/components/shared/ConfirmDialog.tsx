@@ -1,7 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
-import styles from './ConfirmDialog.module.css';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -44,8 +43,8 @@ export function ConfirmDialog({
 
   return (
     <Modal isOpen={isOpen} onClose={loading ? () => {} : onClose} title={title} size="sm" footer={footer} closeOnBackdrop={!loading}>
-      <div className={styles.body}>
-        <p className={styles.description}>{description}</p>
+      <div className="flex flex-col gap-4">
+        <p className="m-0 text-sm text-text-secondary leading-relaxed">{description}</p>
         {children}
       </div>
     </Modal>

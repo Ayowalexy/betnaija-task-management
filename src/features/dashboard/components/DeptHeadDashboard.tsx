@@ -10,7 +10,6 @@ import { DEPARTMENTS } from '../../../mocks/departments';
 import { PageWrapper } from '../../../components/layout/PageWrapper';
 import { Avatar } from '../../../components/ui/index';
 import { StatCard } from './StatCard';
-import styles from './DeptHeadDashboard.module.css';
 
 const TODAY = '2026-06-26';
 
@@ -46,16 +45,16 @@ export function DeptHeadDashboard() {
 
   return (
     <PageWrapper title={`${dept?.name ?? 'Department'} Dashboard`} subtitle="Your department at a glance">
-      <div className={styles.statsGrid}>
+      <div className="grid grid-cols-4 gap-4 mb-6">
         <StatCard title="Open" value={openCount} icon={<Ticket size={20} color="var(--color-info)" />} iconBg="var(--color-info-bg)" />
         <StatCard title="In Progress" value={inProgressCount} icon={<Clock size={20} color="var(--color-warning)" />} iconBg="var(--color-warning-bg)" />
         <StatCard title="Resolved This Week" value={resolvedThisWeek} icon={<CheckCircle size={20} color="var(--color-success)" />} iconBg="var(--color-success-bg)" />
         <StatCard title="SLA Compliance" value={`${slaRate}%`} icon={<Activity size={20} color="var(--color-primary)" />} iconBg="var(--color-primary-subtle)" />
       </div>
 
-      <div className={styles.twoCol}>
-        <div className={styles.card}>
-          <h3 className={styles.cardTitle}>Team Workload</h3>
+      <div className="grid grid-cols-[2fr_1fr] gap-4 mb-6">
+        <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
+          <h3 className="text-sm font-semibold text-text-primary mb-4">Team Workload</h3>
           <ResponsiveContainer width="100%" height={200}>
             <BarChart data={workloadData} layout="vertical">
               <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border-subtle)" />
@@ -67,18 +66,18 @@ export function DeptHeadDashboard() {
           </ResponsiveContainer>
         </div>
 
-        <div className={styles.card}>
-          <h3 className={styles.cardTitle}>On Duty Today</h3>
-          <div className={styles.onDutyCard}>
+        <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
+          <h3 className="text-sm font-semibold text-text-primary mb-4">On Duty Today</h3>
+          <div className="flex flex-col gap-3">
             {onDutyUsers.length === 0 ? (
-              <p className={styles.noOnDuty}>No shifts scheduled today</p>
+              <p className="text-sm text-text-tertiary text-center py-4 px-0">No shifts scheduled today</p>
             ) : (
               onDutyUsers.map(({ shift, user }) => user ? (
-                <div key={shift.id} className={styles.onDutyUser}>
+                <div key={shift.id} className="flex items-center gap-3 p-3 bg-primary-subtle rounded-md">
                   <Avatar initials={user.avatarInitials} color={user.avatarColor} size="sm" online={user.isOnline} />
                   <div>
-                    <div className={styles.onDutyName}>{user.name}</div>
-                    <div className={styles.onDutyTime}>{shift.startTime} – {shift.endTime}</div>
+                    <div className="text-sm font-semibold text-primary">{user.name}</div>
+                    <div className="text-xs text-text-secondary">{shift.startTime} – {shift.endTime}</div>
                   </div>
                 </div>
               ) : null)
@@ -87,16 +86,16 @@ export function DeptHeadDashboard() {
         </div>
       </div>
 
-      <div className={styles.card}>
-        <h3 className={styles.cardTitle}>Recent Activity</h3>
+      <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
+        <h3 className="text-sm font-semibold text-text-primary mb-4">Recent Activity</h3>
         {recentActivity.map(({ ticket, comment }) => (
-          <div key={comment.id} className={styles.activityItem}>
-            <div className={styles.activityDot} />
+          <div key={comment.id} className="flex items-start gap-3 py-3 px-0 border-b border-b-border-subtle last:border-b-0">
+            <div className="w-2 h-2 rounded-full bg-primary shrink-0 mt-[5px]" />
             <div>
-              <p className={styles.activityTitle}>
-                <Link to={`/tickets/${ticket.id}`} className={styles.ticketLink}>{ticket.title}</Link>
+              <p className="text-xs font-medium text-text-primary mb-0.5">
+                <Link to={`/tickets/${ticket.id}`} className="text-primary no-underline font-medium text-xs">{ticket.title}</Link>
               </p>
-              <span className={styles.activityMeta}>
+              <span className="text-[11px] text-text-tertiary">
                 {comment.isActivityEntry ? comment.activityText : comment.content.slice(0, 60) + (comment.content.length > 60 ? '…' : '')}
                 {' · '}
                 {formatDistanceToNow(new Date(comment.createdAt), { addSuffix: true })}

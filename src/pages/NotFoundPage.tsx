@@ -9,34 +9,12 @@ export function NotFoundPage() {
     : 'An unexpected error occurred';
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 'var(--space-4)',
-      background: 'var(--color-bg-base)',
-      color: 'var(--color-text-primary)',
-      fontFamily: 'var(--font-family-sans)',
-      padding: 'var(--space-8)',
-      textAlign: 'center',
-    }}>
-      <div style={{ fontSize: 48, marginBottom: 'var(--space-2)' }}>⚠️</div>
-      <h1 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 700, margin: 0 }}>Something went wrong</h1>
-      <p style={{ color: 'var(--color-text-secondary)', maxWidth: 400 }}>{message}</p>
-      <Link
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-bg-base text-text-primary font-sans p-8 text-center">
+      <div className="text-[48px] mb-2">⚠️</div>
+      <h1 className="text-2xl font-bold m-0">Something went wrong</h1>
+      <p className="text-text-secondary max-w-100">{message}</p>
+      <Link className="py-2.5 px-5 bg-primary text-white rounded-md no-underline text-sm font-semibold mt-2"
         to="/dashboard"
-        style={{
-          padding: '10px 20px',
-          background: 'var(--color-primary)',
-          color: '#fff',
-          borderRadius: 'var(--radius-md)',
-          textDecoration: 'none',
-          fontSize: 'var(--font-size-sm)',
-          fontWeight: 600,
-          marginTop: 'var(--space-2)',
-        }}
       >
         Back to Dashboard
       </Link>

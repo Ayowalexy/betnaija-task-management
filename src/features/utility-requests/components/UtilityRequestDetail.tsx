@@ -22,7 +22,6 @@ import { UtilityRequestCommentThread } from './UtilityRequestCommentThread.js';
 import { RejectRequestModal } from './RejectRequestModal.js';
 import { EditUtilityRequestModal } from './EditUtilityRequestModal.js';
 import type { UtilityRequestLogEntry } from '../../../types/index.js';
-import styles from './UtilityRequestDetail.module.css';
 
 interface UtilityRequestDetailProps {
   requestId: string;
@@ -53,7 +52,7 @@ export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
 
   if (!request) {
     return (
-      <div className={styles.notFound}>
+      <div className="flex flex-col items-center gap-4 p-16">
         <EmptyState title="Request not found" description="This utility request doesn't exist or has been deleted." />
         <Button variant="ghost" leftIcon={<ArrowLeft size={14} />} onClick={() => navigate('/utility-requests')}>
           Back to Utility Requests
@@ -131,7 +130,7 @@ export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
       width: '170px',
       sortable: true,
       render: (entry) => (
-        <span className={styles.logTime}>{format(new Date(entry.timestamp), 'MMM d, yyyy · HH:mm')}</span>
+        <span className="text-xs text-text-tertiary whitespace-nowrap">{format(new Date(entry.timestamp), 'MMM d, yyyy · HH:mm')}</span>
       ),
     },
     {
@@ -140,90 +139,90 @@ export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
       width: '160px',
       render: (entry) => {
         const actor = getUserById(entry.actorId);
-        return <span className={styles.logActor}>{actor?.name ?? entry.actorId}</span>;
+        return <span className="text-sm text-text-secondary">{actor?.name ?? entry.actorId}</span>;
       },
     },
     {
       key: 'action',
       header: 'Action',
       width: '130px',
-      render: (entry) => <span className={styles.logAction}>{LOG_ACTION_LABELS[entry.action]}</span>,
+      render: (entry) => <span className="text-sm font-medium text-text-primary">{LOG_ACTION_LABELS[entry.action]}</span>,
     },
     {
       key: 'note',
       header: 'Note',
-      render: (entry) => <span className={styles.logNote}>{entry.note ?? '—'}</span>,
+      render: (entry) => <span className="text-sm text-text-secondary">{entry.note ?? '—'}</span>,
     },
   ];
 
   return (
-    <div className={styles.page}>
+    <div className="flex flex-col gap-5 p-6 max-w-350 my-0 mx-auto">
       {/* Breadcrumb */}
-      <div className={styles.breadcrumb}>
-        <button type="button" className={styles.backBtn} onClick={() => navigate('/utility-requests')}>
+      <div className="flex items-center gap-2">
+        <button type="button" className="inline-flex items-center gap-1 text-sm text-text-secondary bg-transparent border-0 cursor-pointer p-0 transition-colors duration-100 ease-ui hover:text-primary" onClick={() => navigate('/utility-requests')}>
           <ArrowLeft size={14} aria-hidden="true" />
           Utility Requests
         </button>
-        <span className={styles.breadSep}>/</span>
-        <span className={styles.breadCurrent}>#{request.id.toUpperCase()}</span>
+        <span className="text-text-disabled text-sm">/</span>
+        <span className="text-sm font-medium text-text-primary font-mono">#{request.id.toUpperCase()}</span>
       </div>
 
-      <div className={styles.layout}>
+      <div className="grid grid-cols-[1fr_420px] gap-6 items-start [@media(max-width:1100px)]:grid-cols-[1fr]">
         {/* Left Panel */}
-        <div className={styles.leftPanel}>
-          <div className={styles.titleRow}>
-            <h1 className={styles.title}>{utility?.name ?? request.utilityId}</h1>
+        <div className="flex flex-col gap-5">
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-bold text-text-primary m-0 leading-tight flex-1">{utility?.name ?? request.utilityId}</h1>
             {canEdit && (
-              <button type="button" className={styles.editBtn} onClick={editModal.open} aria-label="Edit request">
+              <button type="button" className="shrink-0 inline-flex items-center justify-center w-7 h-7 border border-border-default rounded-sm bg-transparent text-text-tertiary cursor-pointer transition-all duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" onClick={editModal.open} aria-label="Edit request">
                 <Pencil size={14} />
               </button>
             )}
           </div>
 
-          <div className={styles.badgeRow}>
+          <div className="flex items-center gap-3 flex-wrap">
             <Badge variant={getUtilityRequestStatusVariant(request.status)} dot>
               {STATUS_LABELS[request.status]}
             </Badge>
-            {option && <span className={styles.optionBadge}>{option.name}</span>}
-            {dept && <span className={styles.deptBadge}>{dept.name}</span>}
+            {option && <span className="text-xs font-medium text-text-secondary bg-bg-subtle border border-border-default rounded-full py-[3px] px-3">{option.name}</span>}
+            {dept && <span className="text-xs font-medium text-text-secondary bg-bg-subtle border border-border-default rounded-full py-[3px] px-3">{dept.name}</span>}
           </div>
 
           {request.status === 'rejected' && request.rejectionReason && (
-            <div className={styles.rejectionNotice}>
+            <div className="text-sm text-error-text bg-error-bg border border-error-border rounded-md py-3 px-4 leading-relaxed">
               <strong>Rejection reason:</strong> {request.rejectionReason}
             </div>
           )}
 
-          <div className={styles.description}>
+          <div className="bg-bg-subtle rounded-md p-4">
             {request.details.split('\n').map((para, i) => (
-              <p key={i} className={styles.descPara}>{para}</p>
+              <p key={i} className="text-sm text-text-secondary leading-relaxed last:mb-0 mb-2">{para}</p>
             ))}
           </div>
 
           {/* Meta grid */}
-          <div className={styles.metaGrid}>
-            <span className={styles.metaLabel}>Requestor</span>
-            <span className={styles.metaValue}>
+          <div className="grid grid-cols-[100px_1fr] gap-y-3 gap-x-4 bg-bg-elevated border border-border-default rounded-lg p-4">
+            <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider flex items-center">Requestor</span>
+            <span className="text-sm text-text-secondary flex items-center">
               {requestor ? (
-                <span className={styles.userChip}>
+                <span className="flex items-center gap-2">
                   <Avatar initials={requestor.avatarInitials} color={requestor.avatarColor} size="xs" name={requestor.name} />
                   <span>
-                    <span className={styles.userName}>{requestor.name}</span>
-                    <span className={styles.userEmail}>{requestor.email}</span>
+                    <span className="block font-medium text-text-primary text-sm">{requestor.name}</span>
+                    <span className="block text-xs text-text-tertiary">{requestor.email}</span>
                   </span>
                 </span>
               ) : '—'}
             </span>
-            <span className={styles.metaLabel}>Date</span>
-            <span className={styles.metaValue}>{format(new Date(request.date), 'EEEE, MMM d, yyyy')}</span>
-            <span className={styles.metaLabel}>Time</span>
-            <span className={styles.metaValue}>{request.startTime} – {request.endTime}</span>
-            <span className={styles.metaLabel}>Requested</span>
-            <span className={styles.metaValue}>{format(new Date(request.createdAt), 'MMM d, yyyy · HH:mm')}</span>
+            <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider flex items-center">Date</span>
+            <span className="text-sm text-text-secondary flex items-center">{format(new Date(request.date), 'EEEE, MMM d, yyyy')}</span>
+            <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider flex items-center">Time</span>
+            <span className="text-sm text-text-secondary flex items-center">{request.startTime} – {request.endTime}</span>
+            <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider flex items-center">Requested</span>
+            <span className="text-sm text-text-secondary flex items-center">{format(new Date(request.createdAt), 'MMM d, yyyy · HH:mm')}</span>
           </div>
 
           {/* Action bar */}
-          <div className={styles.actionBar}>
+          <div className="flex flex-wrap gap-3 border-t border-t-border-default pt-4">
             {canApprove && (
               <Button leftIcon={<CheckCircle2 size={14} />} onClick={() => setConfirm('approve')}>
                 Approve
@@ -248,14 +247,14 @@ export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
         </div>
 
         {/* Right Panel */}
-        <div className={styles.rightPanel}>
+        <div className="bg-bg-elevated border border-border-default rounded-lg p-5 h-[calc(100vh_-_220px)] min-h-125 sticky top-6 overflow-hidden flex flex-col">
           <UtilityRequestCommentThread requestId={request.id} comments={request.comments} />
         </div>
       </div>
 
       {/* Activity Log */}
-      <div className={styles.logSection}>
-        <h3 className={styles.logTitle}>Activity Log</h3>
+      <div className="flex flex-col gap-3">
+        <h3 className="text-base font-semibold text-text-primary m-0">Activity Log</h3>
         <DataTable
           columns={logColumns}
           data={[...request.log].sort(

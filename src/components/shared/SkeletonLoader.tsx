@@ -1,5 +1,5 @@
+import { cn } from '@/lib/cn';
 import type { CSSProperties, ReactElement } from 'react';
-import styles from './SkeletonLoader.module.css';
 
 interface SkeletonLoaderProps {
   width?: string;
@@ -25,7 +25,7 @@ export function SkeletonLoader({
   if (count === 1) {
     return (
       <span
-        className={`${styles.skeleton}${className ? ` ${className}` : ''}`}
+        className={cn('block bg-[linear-gradient(90deg,_var(--color-bg-muted)_0%,_var(--color-bg-subtle)_50%,_var(--color-bg-muted)_100%)] bg-[length:200%_100%] animate-shimmer rounded-md shrink-0', className ? ` ${className}` : '')}
         style={style}
         aria-hidden="true"
       />
@@ -33,11 +33,11 @@ export function SkeletonLoader({
   }
 
   return (
-    <span className={styles.stack} aria-hidden="true">
+    <span className="flex flex-col gap-2" aria-hidden="true">
       {Array.from({ length: count }, (_, i) => (
         <span
           key={i}
-          className={`${styles.skeleton}${className ? ` ${className}` : ''}`}
+          className={cn('block bg-[linear-gradient(90deg,_var(--color-bg-muted)_0%,_var(--color-bg-subtle)_50%,_var(--color-bg-muted)_100%)] bg-[length:200%_100%] animate-shimmer rounded-md shrink-0', className ? ` ${className}` : '')}
           style={style}
         />
       ))}

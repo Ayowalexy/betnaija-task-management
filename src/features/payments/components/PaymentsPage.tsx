@@ -1,3 +1,4 @@
+import { cn } from '@/lib/cn';
 import { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, ExternalLink } from 'lucide-react';
@@ -10,7 +11,6 @@ import { DataTable } from '../../../components/shared/DataTable';
 import type { Column } from '../../../components/shared/DataTable';
 import { EmptyState } from '../../../components/shared/EmptyState';
 import { PaymentStatusBadge } from './PaymentStatusBadge';
-import styles from './PaymentsPage.module.css';
 
 type TabFilter = PaymentStatus | 'all';
 
@@ -52,17 +52,17 @@ export function PaymentsPage() {
     {
       key: 'reference',
       header: 'Reference',
-      render: (p) => <span className={styles.refText}>{p.reference}</span>,
+      render: (p) => <span className="font-mono text-xs text-text-secondary">{p.reference}</span>,
     },
     {
       key: 'description',
       header: 'Description',
-      render: (p) => <span style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-primary)' }}>{p.description}</span>,
+      render: (p) => <span className="text-sm text-text-primary">{p.description}</span>,
     },
     {
       key: 'amount',
       header: 'Amount',
-      render: (p) => <span className={styles.amount}>{formatAmount(p.amount, p.currency)}</span>,
+      render: (p) => <span className="font-mono text-sm font-medium text-text-primary">{formatAmount(p.amount, p.currency)}</span>,
     },
     {
       key: 'status',
@@ -72,20 +72,20 @@ export function PaymentsPage() {
     {
       key: 'method',
       header: 'Method',
-      render: (p) => <span style={{ fontSize: 'var(--font-size-sm)' }}>{METHOD_LABELS[p.method] ?? p.method}</span>,
+      render: (p) => <span className="text-sm">{METHOD_LABELS[p.method] ?? p.method}</span>,
     },
     {
       key: 'initiatedBy',
       header: 'Initiated By',
       render: (p) => {
         const user = getUserById(p.initiatedBy);
-        return <span style={{ fontSize: 'var(--font-size-sm)' }}>{user?.name ?? '—'}</span>;
+        return <span className="text-sm">{user?.name ?? '—'}</span>;
       },
     },
     {
       key: 'initiatedAt',
       header: 'Initiated At',
-      render: (p) => <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)' }}>{format(new Date(p.initiatedAt), 'MMM d, yyyy HH:mm')}</span>,
+      render: (p) => <span className="text-xs text-text-secondary">{format(new Date(p.initiatedAt), 'MMM d, yyyy HH:mm')}</span>,
       sortable: true,
     },
     {
@@ -93,22 +93,22 @@ export function PaymentsPage() {
       header: 'Linked Ticket',
       render: (p) =>
         p.ticketId ? (
-          <Link to={`/tickets/${p.ticketId}`} className={styles.ticketChip}>
+          <Link to={`/tickets/${p.ticketId}`} className="inline-flex items-center gap-1 py-0.5 px-2 bg-primary-subtle text-primary rounded-full text-xs font-medium no-underline transition-colors duration-100 ease-ui hover:bg-primary-100">
             {p.ticketId} <ExternalLink size={10} />
           </Link>
         ) : (
-          <span style={{ color: 'var(--color-text-disabled)' }}>—</span>
+          <span className="text-text-disabled">—</span>
         ),
     },
   ];
 
   return (
     <PageWrapper title="Payments" subtitle="Track all initiated payments">
-      <div className={styles.tabs}>
+      <div className="flex gap-1 bg-bg-subtle p-1 rounded-md mb-4">
         {tabs.map((t) => (
           <button
             key={t.key}
-            className={`${styles.tab}${activeTab === t.key ? ` ${styles.active}` : ''}`}
+            className={cn('py-2 px-3 border-0 bg-transparent text-text-secondary text-sm font-medium rounded-sm cursor-pointer transition-all duration-100 ease-ui whitespace-nowrap', activeTab === t.key && 'bg-bg-elevated text-text-primary shadow-(--shadow-xs)')}
             onClick={() => setActiveTab(t.key)}
             type="button"
           >
@@ -117,11 +117,11 @@ export function PaymentsPage() {
         ))}
       </div>
 
-      <div className={styles.toolbar}>
-        <div className={styles.searchWrap}>
-          <Search size={14} className={styles.searchIcon} />
+      <div className="flex items-center gap-3 flex-wrap mb-4">
+        <div className="relative flex-1 min-w-50 max-w-90">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary pointer-events-none" />
           <input
-            className={styles.searchInput}
+            className="w-full border border-border-default rounded-md bg-bg-elevated text-text-primary text-sm outline-none box-border focus:border-border-focus focus:shadow-(--shadow-focus) pt-2 pr-3 pb-2 pl-[calc(var(--space-3)_+_20px)]"
             type="search"
             placeholder="Search by reference or description..."
             value={search}

@@ -20,7 +20,6 @@ import type { UtilityRequest } from '../../../types/index.js';
 import { createUtilityRequestSchema } from '../schemas.js';
 import type { CreateUtilityRequestFormData } from '../schemas.js';
 import { START_TIME_OPTIONS, DURATION_OPTIONS, computeEndTime, formatTimeLabel } from '../timeOptions.js';
-import styles from './CreateUtilityRequestPage.module.css';
 
 interface UtilityPreviewProps {
   isOpen: boolean;
@@ -42,7 +41,7 @@ function UtilityRequestPreview({ isOpen, onClose, onSubmit, data, isSubmitting }
       title="Preview Request"
       size="md"
       footer={
-        <div className={styles.previewFooter}>
+        <div className="flex justify-between gap-3">
           <Button type="button" variant="secondary" onClick={onClose}>
             <ChevronLeft size={16} /> Back to Edit
           </Button>
@@ -52,32 +51,32 @@ function UtilityRequestPreview({ isOpen, onClose, onSubmit, data, isSubmitting }
         </div>
       }
     >
-      <div className={styles.previewBody}>
-        <div className={styles.previewRow}>
-          <span className={styles.previewLabel}>Utility</span>
-          <span className={styles.previewValue}>{utility?.name || '—'}</span>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Utility</span>
+          <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">{utility?.name || '—'}</span>
         </div>
-        <div className={styles.previewRow}>
-          <span className={styles.previewLabel}>Option</span>
-          <span className={styles.previewValue}>{option?.name || '—'}</span>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Option</span>
+          <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">{option?.name || '—'}</span>
         </div>
-        <div className={styles.previewRow}>
-          <span className={styles.previewLabel}>Department</span>
-          <span className={styles.previewValue}>{dept?.name || '—'}</span>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Department</span>
+          <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">{dept?.name || '—'}</span>
         </div>
-        <div className={styles.previewRow}>
-          <span className={styles.previewLabel}>Date</span>
-          <span className={styles.previewValue}>{data.date || '—'}</span>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Date</span>
+          <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">{data.date || '—'}</span>
         </div>
-        <div className={styles.previewRow}>
-          <span className={styles.previewLabel}>Time</span>
-          <span className={styles.previewValue}>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Time</span>
+          <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">
             {data.startTime ? formatTimeLabel(data.startTime) : '—'} – {data.endTime ? formatTimeLabel(data.endTime) : '—'}
           </span>
         </div>
-        <div className={styles.previewRow}>
-          <span className={styles.previewLabel}>Details</span>
-          <span className={styles.previewValue}>{data.details || '—'}</span>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Details</span>
+          <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">{data.details || '—'}</span>
         </div>
       </div>
     </Modal>
@@ -192,15 +191,15 @@ export function CreateUtilityRequestPage() {
 
   return (
     <PageWrapper title="New Utility Request" subtitle="Request the use of an organization utility">
-      <div className={styles.pageWrapper}>
-        <div className={styles.card}>
-          <div className={styles.cardHeader}>
-            <h1 className={styles.cardTitle}>Request a Utility</h1>
-            <p className={styles.cardSubtitle}>Pick a utility, choose an option, and enter when you need it</p>
+      <div className="flex justify-center py-8 px-4 min-h-full bg-bg-base">
+        <div className="w-full max-w-180 bg-bg-elevated border border-border-default rounded-xl shadow-(--shadow-md) overflow-hidden">
+          <div className="[@media(max-width:600px)]:pl-5 [@media(max-width:600px)]:pr-5 pt-8 pb-6 px-8">
+            <h1 className="text-xl font-bold text-text-primary mb-1">Request a Utility</h1>
+            <p className="text-sm text-text-tertiary m-0">Pick a utility, choose an option, and enter when you need it</p>
           </div>
-          <hr className={styles.divider} />
+          <hr className="m-0 border-0 border-t border-t-border-default" />
 
-          <form className={styles.formBody} noValidate>
+          <form className="flex flex-col gap-6 p-8 [@media(max-width:600px)]:pl-5 [@media(max-width:600px)]:pr-5" noValidate>
             <Controller
               name="utilityId"
               control={control}
@@ -216,7 +215,7 @@ export function CreateUtilityRequestPage() {
             />
 
             {selectedUtilityId && (
-              <div className={styles.twoCol}>
+              <div className="grid grid-cols-[1fr_1fr] gap-4 [@media(max-width:600px)]:grid-cols-[1fr]">
                 <Controller
                   name="utilityOptionId"
                   control={control}
@@ -245,9 +244,9 @@ export function CreateUtilityRequestPage() {
                     )}
                   />
                 ) : (
-                  <div className={styles.deptReadonly}>
-                    <span className={styles.deptReadonlyLabel}>Department (manages this utility)</span>
-                    <span className={styles.deptReadonlyValue}>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-sm font-medium text-text-primary">Department (manages this utility)</span>
+                    <span className="flex items-center h-10 py-0 px-3 bg-bg-subtle border border-border-default rounded-md text-sm text-text-secondary">
                       {departmentsForUtility[0]?.name ?? 'No department manages this utility'}
                     </span>
                   </div>
@@ -255,7 +254,7 @@ export function CreateUtilityRequestPage() {
               </div>
             )}
 
-            <div className={styles.threeCol}>
+            <div className="grid grid-cols-[1fr_1fr_1fr] gap-4 [@media(max-width:600px)]:grid-cols-[1fr]">
               <Input
                 label="Date *"
                 type="date"
@@ -286,9 +285,9 @@ export function CreateUtilityRequestPage() {
             </div>
 
             {startTime && duration && (
-              <div className={styles.deptReadonly}>
-                <span className={styles.deptReadonlyLabel}>Ends at</span>
-                <span className={styles.deptReadonlyValue}>{formatTimeLabel(computeEndTime(startTime, Number(duration)))}</span>
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-medium text-text-primary">Ends at</span>
+                <span className="flex items-center h-10 py-0 px-3 bg-bg-subtle border border-border-default rounded-md text-sm text-text-secondary">{formatTimeLabel(computeEndTime(startTime, Number(duration)))}</span>
               </div>
             )}
 
@@ -300,7 +299,7 @@ export function CreateUtilityRequestPage() {
               {...register('details')}
             />
 
-            <div className={styles.formFooter}>
+            <div className="flex gap-3 justify-end border-t border-t-border-default pt-4">
               <Button type="button" variant="secondary" onClick={() => navigate('/utility-requests')}>
                 Cancel
               </Button>

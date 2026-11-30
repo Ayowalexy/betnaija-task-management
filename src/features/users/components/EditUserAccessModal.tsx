@@ -62,7 +62,7 @@ export function EditUserAccessModal({ user, departments, onClose, onSaved }: Pro
         </>
       }
     >
-      <div style={{ display: 'grid', gap: 'var(--space-4)' }}>
+      <div className="grid gap-4">
         <Select
           label="Role"
           options={(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => ({ value: r, label: ROLE_LABELS[r] }))}

@@ -13,7 +13,6 @@ import { useUtilityStore } from '../../../store/utilityStore.js';
 import type { CalendarProvider, CalendarSyncMode, Utility } from '../../../types/index.js';
 import { createUtilitySchema } from '../schemas.js';
 import type { CreateUtilityFormData } from '../schemas.js';
-import styles from './CreateUtilityModal.module.css';
 
 interface CreateUtilityModalProps {
   isOpen: boolean;
@@ -113,7 +112,7 @@ export function CreateUtilityModal({ isOpen, onClose }: CreateUtilityModalProps)
       <form
         id="create-utility-form"
         onSubmit={handleSubmit(onSubmit)}
-        className={styles.form}
+        className="flex flex-col gap-4"
         noValidate
       >
         {/* Utility Name */}
@@ -133,16 +132,16 @@ export function CreateUtilityModal({ isOpen, onClose }: CreateUtilityModalProps)
         />
 
         {/* Options */}
-        <div className={styles.sectionHeader}>
-          <p className={styles.sectionTitle}>Options</p>
-          <p className={styles.sectionDesc}>
+        <div className="flex flex-col gap-1 border-b border-b-border-default pt-2 pb-3">
+          <p className="text-sm font-semibold text-text-primary m-0">Options</p>
+          <p className="text-xs text-text-tertiary m-0">
             Add the individual items requesters can choose from, e.g. Meeting Room 1, Meeting Room 2.
           </p>
         </div>
 
-        <div className={styles.optionList}>
+        <div className="flex flex-col gap-2">
           {optionFields.map((field, index) => (
-            <div key={field.id} className={styles.optionRow}>
+            <div key={field.id} className="flex items-center gap-2 [&>*:first-child]:flex-1">
               <Input
                 placeholder={`Option ${index + 1}, e.g. Meeting Room ${index + 1}`}
                 error={errors.options?.[index]?.name?.message}
@@ -150,7 +149,7 @@ export function CreateUtilityModal({ isOpen, onClose }: CreateUtilityModalProps)
               />
               <button
                 type="button"
-                className={styles.optionRemove}
+                className="inline-flex items-center justify-center w-9 h-9 shrink-0 border-0 rounded-sm bg-transparent text-text-tertiary cursor-pointer transition-colors duration-150 ease-ui [&:hover:not(:disabled)]:bg-error-bg [&:hover:not(:disabled)]:text-error disabled:opacity-40 disabled:cursor-not-allowed"
                 onClick={() => removeOption(index)}
                 disabled={optionFields.length === 1}
                 aria-label={`Remove option ${index + 1}`}
@@ -160,16 +159,16 @@ export function CreateUtilityModal({ isOpen, onClose }: CreateUtilityModalProps)
             </div>
           ))}
         </div>
-        {errors.options?.message && <span className={styles.arrayError}>{errors.options.message}</span>}
+        {errors.options?.message && <span className="text-xs text-error">{errors.options.message}</span>}
 
         <Button type="button" variant="secondary" size="sm" onClick={() => appendOption({ name: '' })}>
           <Plus size={14} /> Add Option
         </Button>
 
         {/* Calendar Integration */}
-        <div className={styles.sectionHeader}>
-          <p className={styles.sectionTitle}>Calendar Integration</p>
-          <p className={styles.sectionDesc}>
+        <div className="flex flex-col gap-1 border-b border-b-border-default pt-2 pb-3">
+          <p className="text-sm font-semibold text-text-primary m-0">Calendar Integration</p>
+          <p className="text-xs text-text-tertiary m-0">
             Optional. Sync bookings of this utility to a calendar so everyone involved can see availability.
           </p>
         </div>
@@ -187,7 +186,7 @@ export function CreateUtilityModal({ isOpen, onClose }: CreateUtilityModalProps)
         />
 
         {calendarEnabled && (
-          <div className={styles.calendarFields}>
+          <div className="flex flex-col gap-4 p-4 border border-border-default rounded-md bg-bg-subtle">
             <Controller
               name="calendarProvider"
               control={control}

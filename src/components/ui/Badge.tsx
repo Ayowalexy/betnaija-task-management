@@ -1,6 +1,20 @@
+import { cn } from '@/lib/cn';
 import React from 'react';
 import type { TicketStatus, TicketPriority } from '../../types/index.js';
-import styles from './Badge.module.css';
+
+const VARIANTS = {
+  default: { badge: 'bg-bg-muted text-text-secondary', dot: 'bg-text-tertiary' },
+  success: { badge: 'bg-success-bg text-success-text', dot: 'bg-success' },
+  warning: { badge: 'bg-warning-bg text-warning-text', dot: 'bg-warning' },
+  error: { badge: 'bg-error-bg text-error-text', dot: 'bg-error' },
+  info: { badge: 'bg-info-bg text-info-text', dot: 'bg-info' },
+  purple: { badge: 'bg-[#f5f3ff] text-[#3b0764] dark:bg-[#1a1030] dark:text-[#c4b5fd]', dot: 'bg-[#8b5cf6]' },
+} as const;
+
+const SIZES = {
+  sm: 'h-5 px-2 py-0 text-xs',
+  md: 'h-6 px-3 py-0 text-xs',
+} as const;
 
 interface BadgeProps {
   variant?: 'default' | 'success' | 'warning' | 'error' | 'info' | 'purple';
@@ -15,11 +29,11 @@ export function Badge({
   children,
   dot = false,
 }: BadgeProps) {
-  const cls = [styles.badge, styles[variant], styles[size]].join(' ');
+  const cls = cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full font-sans font-medium leading-none', VARIANTS[variant].badge, SIZES[size]);
 
   return (
     <span className={cls}>
-      {dot && <span className={styles.dot} aria-hidden="true" />}
+      {dot && <span className={cn('size-1.5 shrink-0 rounded-full', VARIANTS[variant].dot)} aria-hidden="true" />}
       {children}
     </span>
   );

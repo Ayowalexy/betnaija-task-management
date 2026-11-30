@@ -4,7 +4,6 @@ import type { TicketFilters, Department, User, TicketStatus, TicketPriority } fr
 import { Input } from '../../../components/ui/index';
 import { Checkbox } from '../../../components/ui/index';
 import { Button } from '../../../components/ui/index';
-import styles from './TicketFilters.module.css';
 
 const STATUSES: TicketStatus[] = ['open', 'in_progress', 'pending', 'transferred', 'escalated', 'resolved', 'defaulted', 'closed'];
 const STATUS_LABELS: Record<TicketStatus, string> = {
@@ -38,20 +37,20 @@ function MultiSelectDropdown({ label, options, selected, onToggle }: MultiSelect
   }, [open]);
 
   return (
-    <div className={styles.multiSelect} ref={ref}>
-      <button type="button" className={styles.multiSelectTrigger} onClick={() => setOpen((v) => !v)}>
+    <div className="relative" ref={ref}>
+      <button type="button" className="inline-flex items-center gap-1 py-2 px-3 bg-bg-elevated border border-border-default rounded-md text-sm text-text-secondary cursor-pointer whitespace-nowrap transition-colors duration-100 ease-ui hover:border-border-strong" onClick={() => setOpen((v) => !v)}>
         <span>{label}{selected.length > 0 ? ` (${selected.length})` : ''}</span>
-        <ChevronDown size={14} className={open ? styles.chevronOpen : ''} />
+        <ChevronDown size={14} className={open ? 'rotate-180' : ''} />
       </button>
       {open && (
-        <div className={styles.multiSelectDropdown}>
+        <div className="absolute top-[calc(100%_+_var(--space-1))] left-0 z-(--z-dropdown) bg-bg-elevated border border-border-default rounded-md shadow-(--shadow-md) min-w-45 p-2 flex flex-col gap-0.5">
           {options.map((opt) => (
             <Checkbox
               key={opt.value}
               label={opt.label}
               checked={selected.includes(opt.value)}
               onChange={() => onToggle(opt.value)}
-              className={styles.checkboxItem}
+              className="py-1 px-2 rounded-sm cursor-pointer w-full hover:bg-bg-subtle"
             />
           ))}
         </div>
@@ -59,6 +58,13 @@ function MultiSelectDropdown({ label, options, selected, onToggle }: MultiSelect
     </div>
   );
 }
+
+const dateInputClass =
+  'h-9 cursor-pointer rounded-md border border-border-default bg-bg-elevated px-3 py-2 text-sm text-text-secondary transition-colors duration-100 ease-ui hover:border-border-strong focus:border-border-focus focus:shadow-(--shadow-focus) focus:outline-none';
+
+/** Date inputs inside the bordered "SLA breach" group carry no chrome of their own. */
+const groupedDateInputClass =
+  'h-auto w-32.5 cursor-pointer border-0 bg-transparent px-1 py-0 text-sm text-text-secondary shadow-none outline-none';
 
 interface TicketFiltersProps {
   filters: TicketFilters;
@@ -101,19 +107,19 @@ export function TicketFilters({ filters, onFilterChange, onReset, departments, u
     filters.slaBreachedFrom || filters.slaBreachedTo || filters.search;
 
   return (
-    <div className={styles.bar}>
-      <div className={styles.left}>
+    <div className="flex items-center gap-3 flex-wrap py-3 px-0">
+      <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
         <Input
           placeholder="Search tickets…"
           leftIcon={<Search size={14} />}
           value={filters.search}
           onChange={(e) => onFilterChange({ search: e.target.value })}
           rightIcon={filters.search ? (
-            <button type="button" className={styles.clearBtn} onClick={() => onFilterChange({ search: '' })} aria-label="Clear search">
+            <button type="button" className="bg-transparent border-0 cursor-pointer p-0 text-text-tertiary flex items-center hover:text-text-primary" onClick={() => onFilterChange({ search: '' })} aria-label="Clear search">
               <X size={12} />
             </button>
           ) : undefined}
-          wrapperClassName={styles.searchInput}
+          wrapperClassName={'w-55 shrink-0'}
         />
         {showDepartmentFilter && (
           <MultiSelectDropdown
@@ -136,7 +142,7 @@ export function TicketFilters({ filters, onFilterChange, onReset, departments, u
           onToggle={togglePriority}
         />
         <select
-          className={styles.assigneeSelect}
+          className="py-2 px-3 bg-bg-elevated border border-border-default rounded-md text-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui h-9 hover:border-border-strong focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
           value={filters.assigneeId ?? ''}
           onChange={(e) => onFilterChange({ assigneeId: e.target.value || null })}
           aria-label="Filter by assignee"
@@ -148,32 +154,32 @@ export function TicketFilters({ filters, onFilterChange, onReset, departments, u
         </select>
         <input
           type="date"
-          className={styles.dateInput}
+          className={dateInputClass}
           value={filters.dateFrom ?? ''}
           onChange={(e) => onFilterChange({ dateFrom: e.target.value || null })}
           aria-label="From date"
         />
         <input
           type="date"
-          className={styles.dateInput}
+          className={dateInputClass}
           value={filters.dateTo ?? ''}
           onChange={(e) => onFilterChange({ dateTo: e.target.value || null })}
           aria-label="To date"
         />
-        <div className={styles.slaBreachGroup}>
-          <span className={styles.slaBreachLabel}>SLA breach</span>
+        <div className="flex items-center gap-1 bg-bg-elevated border border-border-default rounded-md py-0 px-2 h-9 shrink-0">
+          <span className="text-xs font-semibold text-text-tertiary whitespace-nowrap border-r border-r-border-default leading-none mr-1 pr-1">SLA breach</span>
           <input
             type="date"
-            className={styles.dateInput}
+            className={groupedDateInputClass}
             value={filters.slaBreachedFrom ?? ''}
             onChange={(e) => onFilterChange({ slaBreachedFrom: e.target.value || null })}
             aria-label="SLA breach from date"
             title="SLA breached from"
           />
-          <span className={styles.slaBreachSep}>—</span>
+          <span className="text-text-tertiary text-xs">—</span>
           <input
             type="date"
-            className={styles.dateInput}
+            className={groupedDateInputClass}
             value={filters.slaBreachedTo ?? ''}
             onChange={(e) => onFilterChange({ slaBreachedTo: e.target.value || null })}
             aria-label="SLA breach to date"

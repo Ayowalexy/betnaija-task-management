@@ -1,3 +1,4 @@
+import { cn } from '@/lib/cn';
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -12,7 +13,6 @@ import { useAuthStore } from '../../../store/authStore.js';
 import { useToast } from '../../../hooks/useToast.js';
 import { Button, Tabs } from '../../../components/ui/index.js';
 import { PageWrapper } from '../../../components/layout/PageWrapper.js';
-import styles from './NotificationsPage.module.css';
 
 type FilterTab = 'all' | 'unread' | 'tickets' | 'sla';
 
@@ -87,47 +87,47 @@ export function NotificationsPage(): ReactElement {
         </Button>
       }
     >
-      <div className={styles.tabsRow}>
+      <div className="flex items-center justify-between gap-4 flex-wrap mb-5">
         <Tabs tabs={tabs} activeTab={activeTab} onChange={(id) => setActiveTab(id as FilterTab)} variant="pill" />
         {unreadCount > 0 && (
-          <span className={styles.unreadBadge}>{unreadCount} unread</span>
+          <span className="text-xs font-semibold text-primary bg-primary-subtle py-1 px-2 rounded-full whitespace-nowrap">{unreadCount} unread</span>
         )}
       </div>
 
       {filtered.length === 0 ? (
-        <div className={styles.emptyWrap}>
-          <div className={styles.emptyIcon}><CheckCircle2 size={40} strokeWidth={1.5} /></div>
-          <p className={styles.emptyTitle}>You&apos;re all caught up!</p>
-          <p className={styles.emptySubtitle}>No notifications here.</p>
+        <div className="flex flex-col items-center justify-center py-16 px-4 gap-3">
+          <div className="text-success animate-badge-pop"><CheckCircle2 size={40} strokeWidth={1.5} /></div>
+          <p className="text-lg font-semibold text-text-primary m-0">You&apos;re all caught up!</p>
+          <p className="text-sm text-text-tertiary m-0">No notifications here.</p>
         </div>
       ) : (
-        <div className={styles.list}>
+        <div className="flex flex-col gap-2">
           {filtered.map((n) => {
             const cfg = getIconConfig(n.type);
             return (
               <button
                 key={n.id}
-                className={[styles.item, !n.isRead ? styles.itemUnread : ''].filter(Boolean).join(' ')}
+                className={cn('flex items-start gap-4 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg border-l-3 border-l-transparent cursor-pointer text-left w-full transition-[box-shadow,transform,border-color,translate,scale,rotate] duration-150 ease-ui hover:shadow-(--shadow-md) hover:-translate-y-px', !n.isRead && 'border-l-primary bg-primary-subtle hover:shadow-(--shadow-md)')}
                 onClick={() => handleClick(n)}
               >
                 <span
-                  className={styles.iconCircle}
+                  className="flex items-center justify-center w-11 h-11 rounded-full shrink-0 mt-px"
                   style={{ background: cfg.bg, color: cfg.color }}
                   aria-hidden="true"
                 >
                   {cfg.icon}
                 </span>
 
-                <div className={styles.body}>
-                  <p className={styles.title}>{n.title}</p>
-                  <p className={styles.message}>{n.message}</p>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-text-primary leading-snug mb-1">{n.title}</p>
+                  <p className="text-sm text-text-secondary m-0 leading-normal overflow-hidden line-clamp-2">{n.message}</p>
                 </div>
 
-                <div className={styles.right}>
-                  <span className={styles.time}>
+                <div className="flex flex-col items-end gap-2 shrink-0">
+                  <span className="text-xs text-text-tertiary whitespace-nowrap">
                     {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}
                   </span>
-                  {!n.isRead && <span className={styles.dot} aria-label="Unread" />}
+                  {!n.isRead && <span className="w-2 h-2 rounded-full bg-primary shrink-0" aria-label="Unread" />}
                 </div>
               </button>
             );

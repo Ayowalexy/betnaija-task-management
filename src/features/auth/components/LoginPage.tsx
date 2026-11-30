@@ -1,3 +1,4 @@
+import { cn } from '@/lib/cn';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -10,7 +11,6 @@ import { recordAudit } from '../../../store/auditStore';
 import { loginSchema } from '../schemas';
 import type { LoginFormValues } from '../types';
 import { findTestAccount } from '../../../mocks/testAccounts';
-import styles from './LoginPage.module.css';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -59,20 +59,20 @@ export function LoginPage() {
   };
 
   return (
-    <div className={styles.page}>
-      <div className={styles.card}>
-        <div className={styles.logo}>
-          <img src={logo} alt="Bet9ja" style={{ height: 48, objectFit: 'contain' }} />
+    <div className="min-h-screen flex items-center justify-center bg-bg-base p-6">
+      <div className="w-full max-w-110 bg-bg-elevated border border-border-default rounded-xl p-10 shadow-(--shadow-lg)">
+        <div className="flex items-center gap-3 mb-8">
+          <img className="h-12 object-contain" src={logo} alt="Bet9ja" />
         </div>
 
-        <h1 className={styles.heading}>Welcome back</h1>
-        <p className={styles.subheading}>Sign in to your workspace</p>
+        <h1 className="text-2xl font-bold text-text-primary mx-0 mt-0 mb-1">Welcome back</h1>
+        <p className="text-sm text-text-secondary mx-0 mt-0 mb-8">Sign in to your workspace</p>
 
-        <form className={styles.form} onSubmit={handleSubmit(onSubmit)} noValidate>
-          {loginError && <div className={styles.errorBanner}>{loginError}</div>}
+        <form className="flex flex-col gap-5" onSubmit={handleSubmit(onSubmit)} noValidate>
+          {loginError && <div className="bg-error-bg border border-error-border rounded-md py-3 px-4 text-error-text text-sm">{loginError}</div>}
 
           <div>
-            <label htmlFor="email" style={{ display: 'block', marginBottom: 6, fontSize: 'var(--font-size-sm)', fontWeight: 500, color: 'var(--color-text-primary)' }}>
+            <label className="block text-sm font-medium text-text-primary mb-1.5" htmlFor="email">
               Email address
             </label>
             <input
@@ -80,71 +80,45 @@ export function LoginPage() {
               type="email"
               autoComplete="email"
               placeholder="you@company.com"
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                border: `1px solid ${errors.email ? 'var(--color-error)' : 'var(--color-border-default)'}`,
-                borderRadius: 'var(--radius-md)',
-                fontSize: 'var(--font-size-sm)',
-                background: 'var(--color-bg-elevated)',
-                color: 'var(--color-text-primary)',
-                outline: 'none',
-                boxSizing: 'border-box',
-              }}
+              className={cn(
+                'w-full rounded-md border bg-bg-elevated py-2.5 px-3.5 text-sm text-text-primary outline-none',
+                errors.email ? 'border-error' : 'border-border-default',
+              )}
               {...register('email')}
             />
             {errors.email && (
-              <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-xs)', color: 'var(--color-error)' }}>
+              <p className="mx-0 text-xs text-error mt-1 mb-0">
                 {errors.email.message}
               </p>
             )}
           </div>
 
           <div>
-            <label htmlFor="password" style={{ display: 'block', marginBottom: 6, fontSize: 'var(--font-size-sm)', fontWeight: 500, color: 'var(--color-text-primary)' }}>
+            <label className="block text-sm font-medium text-text-primary mb-1.5" htmlFor="password">
               Password
             </label>
-            <div style={{ position: 'relative' }}>
+            <div className="relative">
               <input
                 id="password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 placeholder="Enter your password"
-                style={{
-                  width: '100%',
-                  padding: '10px 40px 10px 14px',
-                  border: `1px solid ${errors.password ? 'var(--color-error)' : 'var(--color-border-default)'}`,
-                  borderRadius: 'var(--radius-md)',
-                  fontSize: 'var(--font-size-sm)',
-                  background: 'var(--color-bg-elevated)',
-                  color: 'var(--color-text-primary)',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
+                className={cn(
+                  'w-full rounded-md border bg-bg-elevated py-2.5 pl-3.5 pr-10 text-sm text-text-primary outline-none',
+                  errors.password ? 'border-error' : 'border-border-default',
+                )}
                 {...register('password')}
               />
-              <button
+              <button className="absolute right-3 top-1/2 -translate-y-1/2 bg-transparent border-0 cursor-pointer text-text-tertiary p-0 flex"
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                style={{
-                  position: 'absolute',
-                  right: 12,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  color: 'var(--color-text-tertiary)',
-                  padding: 0,
-                  display: 'flex',
-                }}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
             {errors.password && (
-              <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-xs)', color: 'var(--color-error)' }}>
+              <p className="mx-0 text-xs text-error mt-1 mb-0">
                 {errors.password.message}
               </p>
             )}
@@ -153,25 +127,14 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className={styles.submitButton}
-            style={{
-              padding: '10px 16px',
-              background: isSubmitting ? 'var(--color-primary-hover)' : 'var(--color-primary)',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 'var(--radius-md)',
-              fontSize: 'var(--font-size-sm)',
-              fontWeight: 600,
-              cursor: isSubmitting ? 'not-allowed' : 'pointer',
-              transition: 'var(--transition-base)',
-              opacity: isSubmitting ? 0.8 : 1,
-            }}
+            className={cn(
+              'mt-2 w-full rounded-md border-0 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-150 ease-ui',
+              isSubmitting ? 'cursor-not-allowed bg-primary-hover opacity-80' : 'cursor-pointer bg-primary',
+            )}
           >
             {isSubmitting ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
-
-      
       </div>
     </div>
   );

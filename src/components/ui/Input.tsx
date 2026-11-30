@@ -1,5 +1,5 @@
+import { cn } from '@/lib/cn';
 import React from 'react';
-import styles from './Input.module.css';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -28,26 +28,20 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     const generatedId = React.useId();
     const inputId = id ?? generatedId;
 
-    const inputCls = [
-      styles.input,
-      leftIcon ? styles.hasLeftIcon : '',
-      rightIcon ? styles.hasRightIcon : '',
-      error ? styles.inputError : '',
-      className ?? '',
-    ]
-      .filter(Boolean)
-      .join(' ');
+    const inputCls = cn('w-full h-10 py-0 px-3 font-sans text-sm text-text-primary bg-bg-elevated border border-border-default rounded-md outline-none transition-[border-color,box-shadow] duration-150 ease-ui appearance-none placeholder:text-text-placeholder disabled:bg-bg-subtle disabled:text-text-disabled disabled:cursor-not-allowed', leftIcon && 'pl-10', rightIcon && 'pr-10', error
+        ? 'border-error focus:shadow-[0_0_0_3px_rgb(239_68_68/0.2)]'
+        : 'enabled:hover:border-border-strong focus:border-border-focus focus:shadow-(--shadow-focus)', className);
 
     return (
-      <div className={[styles.wrapper, wrapperClassName ?? ''].filter(Boolean).join(' ')}>
+      <div className={cn('flex flex-col gap-1 w-full', wrapperClassName)}>
         {label && (
-          <label htmlFor={inputId} className={styles.label}>
+          <label htmlFor={inputId} className="text-sm font-medium text-text-primary leading-tight">
             {label}
           </label>
         )}
-        <div className={styles.inputWrap}>
+        <div className="relative flex items-center">
           {leftIcon && (
-            <span className={styles.iconLeft} aria-hidden="true">
+            <span className="absolute top-1/2 -translate-y-1/2 flex items-center text-text-tertiary pointer-events-none left-3" aria-hidden="true">
               {leftIcon}
             </span>
           )}
@@ -62,18 +56,18 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             {...rest}
           />
           {rightIcon && (
-            <span className={styles.iconRight} aria-hidden="true">
+            <span className="absolute top-1/2 -translate-y-1/2 flex items-center text-text-tertiary pointer-events-none right-3" aria-hidden="true">
               {rightIcon}
             </span>
           )}
         </div>
         {error && (
-          <span id={`${inputId}-error`} className={styles.error} role="alert">
+          <span id={`${inputId}-error`} className="text-xs text-error leading-normal" role="alert">
             {error}
           </span>
         )}
         {!error && hint && (
-          <span id={`${inputId}-hint`} className={styles.hint}>
+          <span id={`${inputId}-hint`} className="text-xs text-text-tertiary leading-normal">
             {hint}
           </span>
         )}

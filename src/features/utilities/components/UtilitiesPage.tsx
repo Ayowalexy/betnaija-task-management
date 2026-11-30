@@ -8,7 +8,6 @@ import { useUtilityStore } from '../../../store/utilityStore.js';
 import { useModal } from '../../../hooks/useModal.js';
 import { UtilityCard } from './UtilityCard.js';
 import { CreateUtilityModal } from './CreateUtilityModal.js';
-import styles from './UtilitiesPage.module.css';
 
 export function UtilitiesPage(): ReactElement {
   const navigate = useNavigate();
@@ -35,36 +34,36 @@ export function UtilitiesPage(): ReactElement {
       subtitle="Manage bookable organization resources like meeting rooms and pool cars"
       actions={actions}
     >
-      <div className={styles.page}>
+      <div className="flex flex-col gap-6">
         {/* Summary stat cards */}
-        <div className={styles.summaryRow}>
-          <div className={styles.statBox}>
-            <div className={styles.statIconWrap}>
+        <div className="grid grid-cols-3 gap-4 [@media(max-width:640px)]:grid-cols-[1fr]">
+          <div className="flex items-center gap-4 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm)">
+            <div className="w-11 h-11 rounded-md bg-primary-subtle text-primary flex items-center justify-center shrink-0">
               <Wrench size={20} />
             </div>
-            <div className={styles.statContent}>
-              <span className={styles.statNumber}>{totalUtilities}</span>
-              <span className={styles.statLabel}>Total Utilities</span>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-2xl font-bold text-text-primary leading-none">{totalUtilities}</span>
+              <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">Total Utilities</span>
             </div>
           </div>
 
-          <div className={styles.statBox}>
-            <div className={styles.statIconWrap}>
+          <div className="flex items-center gap-4 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm)">
+            <div className="w-11 h-11 rounded-md bg-primary-subtle text-primary flex items-center justify-center shrink-0">
               <ListChecks size={20} />
             </div>
-            <div className={styles.statContent}>
-              <span className={styles.statNumber}>{totalOptions}</span>
-              <span className={styles.statLabel}>Total Options</span>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-2xl font-bold text-text-primary leading-none">{totalOptions}</span>
+              <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">Total Options</span>
             </div>
           </div>
 
-          <div className={styles.statBox}>
-            <div className={styles.statIconWrap}>
+          <div className="flex items-center gap-4 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm)">
+            <div className="w-11 h-11 rounded-md bg-primary-subtle text-primary flex items-center justify-center shrink-0">
               <CalendarCheck2 size={20} />
             </div>
-            <div className={styles.statContent}>
-              <span className={styles.statNumber}>{totalSynced}</span>
-              <span className={styles.statLabel}>Calendar-Synced</span>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-2xl font-bold text-text-primary leading-none">{totalSynced}</span>
+              <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">Calendar-Synced</span>
             </div>
           </div>
         </div>
@@ -82,7 +81,7 @@ export function UtilitiesPage(): ReactElement {
             }
           />
         ) : (
-          <div className={styles.grid}>
+          <div className="grid grid-cols-[repeat(auto-fill,_minmax(280px,_1fr))] gap-5 [@media(max-width:640px)]:grid-cols-[1fr]">
             {utilities.map((utility) => (
               <UtilityCard key={utility.id} utility={utility} onClick={handleCardClick} />
             ))}

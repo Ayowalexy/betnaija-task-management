@@ -18,7 +18,6 @@ import type { Department, User } from '@/types/index';
 import { formatRole, ROLE_LABELS } from '@/lib/roles';
 import { actionLabel, entityHref, entityLabel } from '../labels';
 import { AuditDetailModal } from './AuditDetailModal';
-import styles from './AuditLogPage.module.css';
 
 const PAGE_SIZE = 25;
 const FILTER_KEYS = ['search', 'departmentId', 'actorId', 'actorRole', 'entityType', 'action', 'outcome', 'dateFrom', 'dateTo'] as const;
@@ -141,9 +140,9 @@ export function AuditLogPage(): ReactElement {
       header: 'When',
       width: '150px',
       render: (e) => (
-        <span className={styles.when} title={new Date(e.createdAt).toISOString()}>
+        <span className="flex flex-col text-sm whitespace-nowrap" title={new Date(e.createdAt).toISOString()}>
           {format(new Date(e.createdAt), 'MMM d, yyyy')}
-          <span className={styles.time}>{format(new Date(e.createdAt), 'HH:mm:ss')}</span>
+          <span className="text-xs text-text-tertiary tabular-nums">{format(new Date(e.createdAt), 'HH:mm:ss')}</span>
         </span>
       ),
     },
@@ -152,30 +151,30 @@ export function AuditLogPage(): ReactElement {
       header: 'User',
       render: (e) =>
         e.actorName || e.actorEmail ? (
-          <span className={styles.actor}>
-            <span className={styles.actorName}>{e.actorName ?? e.actorEmail}</span>
-            <span className={styles.actorMeta}>{[e.actorRole && formatRole(e.actorRole), e.departmentName].filter(Boolean).join(' · ')}</span>
+          <span className="flex flex-col min-w-0">
+            <span className="font-medium text-text-primary">{e.actorName ?? e.actorEmail}</span>
+            <span className="text-xs text-text-secondary">{[e.actorRole && formatRole(e.actorRole), e.departmentName].filter(Boolean).join(' · ')}</span>
           </span>
         ) : (
-          <span className={styles.system}>{e.entityType === 'report' ? 'Public link viewer' : 'Anonymous'}</span>
+          <span className="text-sm text-text-tertiary italic">{e.entityType === 'report' ? 'Public link viewer' : 'Anonymous'}</span>
         ),
     },
-    { key: 'action', header: 'Action', render: (e) => <span className={styles.action}>{actionLabel(e.entityType, e.action)}</span> },
+    { key: 'action', header: 'Action', render: (e) => <span className="font-medium">{actionLabel(e.entityType, e.action)}</span> },
     {
       key: 'entity',
       header: 'Record',
       render: (e) => {
         const href = entityHref(e);
         return (
-          <span className={styles.entity}>
+          <span className="inline-flex items-center gap-2">
             <Badge size="sm" variant="default">{entityLabel(e.entityType)}</Badge>
             {e.entityId && (
               href ? (
-                <button type="button" className={styles.link} onClick={(ev) => { ev.stopPropagation(); navigate(href); }}>
+                <button type="button" className="bg-transparent border-0 p-0 font-mono text-xs text-primary cursor-pointer hover:underline" onClick={(ev) => { ev.stopPropagation(); navigate(href); }}>
                   {e.entityId.slice(0, 8)}
                 </button>
               ) : (
-                <code className={styles.id}>{e.entityId.slice(0, 8)}</code>
+                <code className="font-mono text-xs text-text-secondary">{e.entityId.slice(0, 8)}</code>
               )
             )}
           </span>
@@ -192,7 +191,7 @@ export function AuditLogPage(): ReactElement {
         </Badge>
       ),
     },
-    { key: 'ip', header: 'IP', width: '120px', render: (e) => <code className={styles.id}>{e.ipAddress ?? '—'}</code> },
+    { key: 'ip', header: 'IP', width: '120px', render: (e) => <code className="font-mono text-xs text-text-secondary">{e.ipAddress ?? '—'}</code> },
   ];
 
   return (
@@ -201,52 +200,52 @@ export function AuditLogPage(): ReactElement {
       subtitle="Every change made across the platform — who did it, to what, when and from where"
       actions={<Button variant="outline" leftIcon={<Download size={15} />} onClick={handleExport} loading={exporting} disabled={!total}>Export to Excel</Button>}
     >
-      <div className={styles.filters}>
-        <Input placeholder="Search user, action, path or ID…" leftIcon={<Search size={15} />} value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} wrapperClassName={styles.search} />
+      <div className="flex flex-wrap gap-2 items-center mb-3">
+        <Input placeholder="Search user, action, path or ID…" leftIcon={<Search size={15} />} value={searchDraft} onChange={(e) => setSearchDraft(e.target.value)} wrapperClassName={'flex-[1_1_260px] max-w-90 [@media(max-width:640px)]:w-full [@media(max-width:640px)]:max-w-none'} />
         <Select
           options={[{ value: '', label: 'All departments' }, ...departments.map((d) => ({ value: d.id, label: d.name }))]}
           value={filters.departmentId ?? ''}
           onChange={(e) => update({ departmentId: e.target.value })}
-          wrapperClassName={styles.filter}
+          wrapperClassName={'w-45 [@media(max-width:640px)]:w-full [@media(max-width:640px)]:max-w-none'}
           aria-label="Department"
         />
         <Select
           options={[{ value: '', label: 'All users' }, ...users.map((u) => ({ value: u.id, label: `${u.name} (${u.email})` }))]}
           value={filters.actorId ?? ''}
           onChange={(e) => update({ actorId: e.target.value })}
-          wrapperClassName={styles.filter}
+          wrapperClassName={'w-45 [@media(max-width:640px)]:w-full [@media(max-width:640px)]:max-w-none'}
           aria-label="User"
         />
         <Select
           options={[{ value: '', label: 'All roles' }, ...Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label }))]}
           value={filters.actorRole ?? ''}
           onChange={(e) => update({ actorRole: e.target.value })}
-          wrapperClassName={styles.filter}
+          wrapperClassName={'w-45 [@media(max-width:640px)]:w-full [@media(max-width:640px)]:max-w-none'}
           aria-label="Role"
         />
         <Select
           options={[{ value: '', label: 'All record types' }, ...facets.entityTypes.map((t) => ({ value: t, label: entityLabel(t) }))]}
           value={filters.entityType ?? ''}
           onChange={(e) => update({ entityType: e.target.value })}
-          wrapperClassName={styles.filter}
+          wrapperClassName={'w-45 [@media(max-width:640px)]:w-full [@media(max-width:640px)]:max-w-none'}
           aria-label="Record type"
         />
         <Select
           options={[{ value: '', label: 'All actions' }, ...actionOptions]}
           value={filters.action ?? ''}
           onChange={(e) => update({ action: e.target.value })}
-          wrapperClassName={styles.filter}
+          wrapperClassName={'w-45 [@media(max-width:640px)]:w-full [@media(max-width:640px)]:max-w-none'}
           aria-label="Action"
         />
         <Select
           options={[{ value: '', label: 'Any result' }, { value: 'success', label: 'Success' }, { value: 'failure', label: 'Failed' }]}
           value={filters.outcome ?? ''}
           onChange={(e) => update({ outcome: e.target.value })}
-          wrapperClassName={styles.filterSm}
+          wrapperClassName={'w-32.5 [@media(max-width:640px)]:w-full [@media(max-width:640px)]:max-w-none'}
           aria-label="Result"
         />
-        <Input type="date" value={filters.dateFrom ?? ''} max={filters.dateTo} onChange={(e) => update({ dateFrom: e.target.value })} wrapperClassName={styles.date} aria-label="From date" />
-        <Input type="date" value={filters.dateTo ?? ''} min={filters.dateFrom} onChange={(e) => update({ dateTo: e.target.value })} wrapperClassName={styles.date} aria-label="To date" />
+        <Input type="date" value={filters.dateFrom ?? ''} max={filters.dateTo} onChange={(e) => update({ dateFrom: e.target.value })} wrapperClassName={'w-37.5 [@media(max-width:640px)]:w-full [@media(max-width:640px)]:max-w-none'} aria-label="From date" />
+        <Input type="date" value={filters.dateTo ?? ''} min={filters.dateFrom} onChange={(e) => update({ dateTo: e.target.value })} wrapperClassName={'w-37.5 [@media(max-width:640px)]:w-full [@media(max-width:640px)]:max-w-none'} aria-label="To date" />
         {hasFilters && (
           <Button variant="ghost" size="sm" leftIcon={<RotateCcw size={13} />} onClick={() => { setSearchDraft(''); setSp(new URLSearchParams()); }}>
             Clear
@@ -254,7 +253,7 @@ export function AuditLogPage(): ReactElement {
         )}
       </div>
 
-      <p className={styles.count}>{loading ? 'Loading…' : `${total.toLocaleString()} entr${total === 1 ? 'y' : 'ies'}`}</p>
+      <p className="text-xs text-text-secondary mb-2">{loading ? 'Loading…' : `${total.toLocaleString()} entr${total === 1 ? 'y' : 'ies'}`}</p>
 
       <DataTable<AuditLogEntry>
         columns={columns}

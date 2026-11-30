@@ -1,3 +1,4 @@
+import { cn } from '@/lib/cn';
 import { useState } from 'react';
 import type { ReactElement } from 'react';
 import { useForm, Controller, useFieldArray } from 'react-hook-form';
@@ -17,7 +18,6 @@ import { USERS } from '../../../mocks/users.js';
 import { useUtilityStore } from '../../../store/utilityStore.js';
 import { createDepartmentSchema } from '../schemas.js';
 import type { CreateDepartmentFormData } from '../schemas.js';
-import styles from './CreateDepartmentModal.module.css';
 
 interface CreateDepartmentModalProps {
   isOpen: boolean;
@@ -176,26 +176,26 @@ export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModal
       size="lg"
       footer={footer}
     >
-      <div className={styles.wizardHeader}>
+      <div className="flex flex-col gap-3 border-b border-b-border-default mb-5 pb-5">
         <StepIndicator
           steps={STEPS}
           currentStep={currentStep}
           maxStepReached={maxStepReached}
           onStepClick={handleStepClick}
         />
-        <p className={styles.stepCaption}>
+        <p className="m-0 text-sm font-medium text-text-secondary">
           Step {currentStep + 1} of {STEPS.length} — {STEPS[currentStep].label}
         </p>
       </div>
 
       <form
         onSubmit={handleSubmit(onSubmit)}
-        className={styles.form}
+        className="flex flex-col gap-5"
         noValidate
       >
         {/* ── Step 1: Basic Details ─────────────────── */}
         {currentStep === 0 && (
-          <div className={styles.stepPane}>
+          <div className="flex flex-col gap-5 min-h-70">
             <Input
               label="Department Name"
               placeholder="e.g. Engineering"
@@ -218,36 +218,36 @@ export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModal
               {...register('headId')}
             />
 
-            <div className={styles.fieldset}>
-              <p className={styles.fieldLabel}>Routing Type</p>
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium text-text-primary m-0">Routing Type</p>
               <Controller
                 name="routing"
                 control={control}
                 render={({ field }) => (
-                  <div className={styles.choiceGroup} role="radiogroup" aria-label="Routing type">
+                  <div className="grid grid-cols-[1fr_1fr] gap-3 [@media(max-width:480px)]:grid-cols-[1fr]" role="radiogroup" aria-label="Routing type">
                     {ROUTING_OPTIONS.map(({ value, label, description, Icon }) => {
                       const isSelected = field.value === value;
                       return (
                         <label
                           key={value}
-                          className={`${styles.choiceCard}${isSelected ? ` ${styles.selected}` : ''}`}
+                          className={cn('flex flex-col gap-2 p-4 border-2 border-border-default rounded-md cursor-pointer transition-colors duration-150 ease-ui relative select-none hover:border-border-strong hover:bg-bg-subtle', isSelected && 'border-primary bg-primary-subtle')}
                         >
                           <input
                             type="radio"
-                            className={styles.choiceInput}
+                            className="sr-only"
                             value={value}
                             checked={isSelected}
                             onChange={() => field.onChange(value)}
                             name={field.name}
                           />
-                          <span className={styles.choiceCheck} aria-hidden="true">
-                            <span className={styles.choiceCheckInner} />
+                          <span className={cn('absolute right-3 top-3 flex size-4.5 items-center justify-center rounded-full border-2 border-border-strong bg-transparent transition-colors duration-150 ease-ui', isSelected && 'border-primary bg-primary')} aria-hidden="true">
+                            <span className={cn('size-1.5 rounded-full bg-white opacity-0 transition-opacity duration-150 ease-ui', isSelected && 'opacity-100')} />
                           </span>
-                          <span className={styles.choiceIconWrap}>
+                          <span className={cn('flex size-9 items-center justify-center rounded-sm bg-bg-muted text-text-secondary transition-colors duration-150 ease-ui', isSelected && 'bg-primary text-white')}>
                             <Icon size={18} />
                           </span>
-                          <span className={styles.choiceTitle}>{label}</span>
-                          <span className={styles.choiceHint}>{description}</span>
+                          <span className="text-sm font-semibold text-text-primary leading-tight">{label}</span>
+                          <span className={cn('text-xs leading-normal text-text-tertiary', isSelected && 'text-text-secondary')}>{description}</span>
                         </label>
                       );
                     })}
@@ -260,23 +260,23 @@ export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModal
 
         {/* ── Step 2: Request Types ─────────────────── */}
         {currentStep === 1 && (
-          <div className={styles.stepPane}>
-            <div className={styles.sectionHeader}>
-              <p className={styles.sectionTitle}>Request Types</p>
-              <p className={styles.sectionDesc}>
+          <div className="flex flex-col gap-5 min-h-70">
+            <div className="flex flex-col gap-1 border-b border-b-border-default pb-3">
+              <p className="text-sm font-semibold text-text-primary m-0">Request Types</p>
+              <p className="text-xs text-text-tertiary m-0">
                 Define the request types this department handles. Each one carries its own priority and SLA targets,
                 which auto-populate on the ticket form when a requester selects it. Optional — you can skip this.
               </p>
             </div>
 
-            <div className={styles.requestTypeList}>
+            <div className="flex flex-col gap-3">
               {requestTypeFields.map((field, index) => (
-                <div key={field.id} className={styles.requestTypeCard}>
-                  <div className={styles.requestTypeCardHeader}>
-                    <span className={styles.requestTypeIndex}>Request Type {index + 1}</span>
+                <div key={field.id} className="flex flex-col gap-3 p-4 border border-border-default rounded-md bg-bg-subtle">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-text-secondary uppercase tracking-[0.02em]">Request Type {index + 1}</span>
                     <button
                       type="button"
-                      className={styles.requestTypeRemove}
+                      className="inline-flex items-center justify-center w-6 h-6 border-0 rounded-sm bg-transparent text-text-tertiary cursor-pointer transition-colors duration-150 ease-ui hover:bg-error-bg hover:text-error"
                       onClick={() => removeRequestType(index)}
                       aria-label={`Remove request type ${index + 1}`}
                     >
@@ -299,7 +299,7 @@ export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModal
                     {...register(`requestTypes.${index}.description`)}
                   />
 
-                  <div className={styles.row}>
+                  <div className="grid grid-cols-[1fr_1fr] gap-3 [@media(max-width:480px)]:grid-cols-[1fr]">
                     <Select
                       label="Priority Level"
                       placeholder="Select priority"
@@ -309,7 +309,7 @@ export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModal
                     />
                   </div>
 
-                  <div className={styles.row}>
+                  <div className="grid grid-cols-[1fr_1fr] gap-3 [@media(max-width:480px)]:grid-cols-[1fr]">
                     <Input
                       label="Response SLA (hours)"
                       type="number"
@@ -339,10 +339,10 @@ export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModal
 
         {/* ── Step 3: Utilities ─────────────────────── */}
         {currentStep === 2 && (
-          <div className={styles.stepPane}>
-            <div className={styles.sectionHeader}>
-              <p className={styles.sectionTitle}>Utilities</p>
-              <p className={styles.sectionDesc}>
+          <div className="flex flex-col gap-5 min-h-70">
+            <div className="flex flex-col gap-1 border-b border-b-border-default pb-3">
+              <p className="text-sm font-semibold text-text-primary m-0">Utilities</p>
+              <p className="text-xs text-text-tertiary m-0">
                 Optional. Attach the organization utilities (meeting rooms, pool cars, equipment, etc.) that this
                 department&apos;s requesters can book.
               </p>
@@ -358,7 +358,7 @@ export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModal
                 name="utilityIds"
                 control={control}
                 render={({ field }) => (
-                  <div className={styles.utilityList}>
+                  <div className="flex flex-col gap-3">
                     {activeUtilities.map((utility) => {
                       const checked = field.value.includes(utility.id);
                       return (
@@ -388,10 +388,10 @@ export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModal
 
         {/* ── Step 4: Integrations ──────────────────── */}
         {currentStep === 3 && (
-          <div className={styles.stepPane}>
-            <div className={styles.sectionHeader}>
-              <p className={styles.sectionTitle}>Integrations</p>
-              <p className={styles.sectionDesc}>Optional. Connect this department to a Microsoft Teams channel.</p>
+          <div className="flex flex-col gap-5 min-h-70">
+            <div className="flex flex-col gap-1 border-b border-b-border-default pb-3">
+              <p className="text-sm font-semibold text-text-primary m-0">Integrations</p>
+              <p className="text-xs text-text-tertiary m-0">Optional. Connect this department to a Microsoft Teams channel.</p>
             </div>
 
             <Input

@@ -5,7 +5,6 @@ import { Input } from '../../../components/ui/index.js';
 import { Checkbox } from '../../../components/ui/index.js';
 import { Button } from '../../../components/ui/index.js';
 import { STATUS_LABELS } from '../types.js';
-import styles from './UtilityRequestFilters.module.css';
 
 const STATUSES: UtilityRequestStatus[] = ['pending', 'approved', 'rejected', 'completed', 'cancelled'];
 
@@ -30,20 +29,20 @@ function MultiSelectDropdown({ label, options, selected, onToggle }: MultiSelect
   }, [open]);
 
   return (
-    <div className={styles.multiSelect} ref={ref}>
-      <button type="button" className={styles.multiSelectTrigger} onClick={() => setOpen((v) => !v)}>
+    <div className="relative" ref={ref}>
+      <button type="button" className="inline-flex items-center gap-1 py-2 px-3 bg-bg-elevated border border-border-default rounded-md text-sm text-text-secondary cursor-pointer whitespace-nowrap transition-colors duration-100 ease-ui hover:border-border-strong" onClick={() => setOpen((v) => !v)}>
         <span>{label}{selected.length > 0 ? ` (${selected.length})` : ''}</span>
-        <ChevronDown size={14} className={open ? styles.chevronOpen : ''} />
+        <ChevronDown size={14} className={open ? 'rotate-180' : ''} />
       </button>
       {open && (
-        <div className={styles.multiSelectDropdown}>
+        <div className="absolute top-[calc(100%_+_var(--space-1))] left-0 z-(--z-dropdown) bg-bg-elevated border border-border-default rounded-md shadow-(--shadow-md) min-w-45 p-2 flex flex-col gap-0.5">
           {options.map((opt) => (
             <Checkbox
               key={opt.value}
               label={opt.label}
               checked={selected.includes(opt.value)}
               onChange={() => onToggle(opt.value)}
-              className={styles.checkboxItem}
+              className="py-1 px-2 rounded-sm cursor-pointer w-full hover:bg-bg-subtle"
             />
           ))}
         </div>
@@ -94,19 +93,19 @@ export function UtilityRequestFilters({
     filters.statuses.length > 0 || filters.dateFrom || filters.dateTo || filters.search;
 
   return (
-    <div className={styles.bar}>
-      <div className={styles.left}>
+    <div className="flex items-center gap-3 flex-wrap py-3 px-0">
+      <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
         <Input
           placeholder="Search requests…"
           leftIcon={<Search size={14} />}
           value={filters.search}
           onChange={(e) => onFilterChange({ search: e.target.value })}
           rightIcon={filters.search ? (
-            <button type="button" className={styles.clearBtn} onClick={() => onFilterChange({ search: '' })} aria-label="Clear search">
+            <button type="button" className="bg-transparent border-0 cursor-pointer p-0 text-text-tertiary flex items-center hover:text-text-primary" onClick={() => onFilterChange({ search: '' })} aria-label="Clear search">
               <X size={12} />
             </button>
           ) : undefined}
-          wrapperClassName={styles.searchInput}
+          wrapperClassName={'w-55 shrink-0'}
         />
         <MultiSelectDropdown
           label="Utility"
@@ -128,14 +127,14 @@ export function UtilityRequestFilters({
         />
         <input
           type="date"
-          className={styles.dateInput}
+          className="py-2 px-3 bg-bg-elevated border border-border-default rounded-md text-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui h-9 hover:border-border-strong focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
           value={filters.dateFrom ?? ''}
           onChange={(e) => onFilterChange({ dateFrom: e.target.value || null })}
           aria-label="From date"
         />
         <input
           type="date"
-          className={styles.dateInput}
+          className="py-2 px-3 bg-bg-elevated border border-border-default rounded-md text-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui h-9 hover:border-border-strong focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
           value={filters.dateTo ?? ''}
           onChange={(e) => onFilterChange({ dateTo: e.target.value || null })}
           aria-label="To date"

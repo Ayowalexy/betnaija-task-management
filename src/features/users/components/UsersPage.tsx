@@ -21,7 +21,6 @@ import { useModal } from '../../../hooks/useModal.js';
 import type { User } from '../../../types/index.js';
 import { UserStatusBadge } from './UserStatusBadge.js';
 import { AddUserModal } from './AddUserModal.js';
-import styles from './UsersPage.module.css';
 
 function getDeptName(deptId: string | null): string {
   if (!deptId) return 'N/A';
@@ -44,7 +43,7 @@ function UserDetailModal({ user, onClose, onToggleAccess, onRemove }: UserDetail
   if (!user) return null;
   const footer = onToggleAccess && onRemove ? (
     <>
-      <Button variant="ghost" onClick={() => onRemove(user)} className={styles.removeBtn}>Remove user…</Button>
+      <Button variant="ghost" onClick={() => onRemove(user)} className="text-error mr-auto">Remove user…</Button>
       <Button variant={user.status === 'active' ? 'danger' : 'primary'} onClick={() => onToggleAccess(user)}>
         {user.status === 'active' ? 'Disable access' : 'Enable access'}
       </Button>
@@ -55,41 +54,41 @@ function UserDetailModal({ user, onClose, onToggleAccess, onRemove }: UserDetail
 
   return (
     <Modal isOpen title={user.name} onClose={onClose} size="lg" footer={footer}>
-      <div className={styles.detailTop}>
+      <div className="flex items-center gap-4 border-b border-b-border-default mb-5 pb-5">
         <Avatar initials={user.avatarInitials} color={user.avatarColor} size="lg" name={user.name} online={user.isOnline} />
-        <div className={styles.detailMeta}>
-          <span className={styles.detailName}>{user.name}</span>
-          <div className={styles.detailBadges}>
+        <div className="flex flex-col gap-2">
+          <span className="text-xl font-semibold text-text-primary">{user.name}</span>
+          <div className="flex items-center gap-2">
             <Badge variant="info" size="sm">{formatRole(user.role)}</Badge>
             <UserStatusBadge status={user.status} />
           </div>
         </div>
       </div>
 
-      <div className={styles.infoGrid}>
-        <div className={styles.infoItem}><Mail size={13} className={styles.infoIcon} /><div><span className={styles.infoLabel}>Email</span><span className={styles.infoValue}>{user.email}</span></div></div>
-        <div className={styles.infoItem}><Building2 size={13} className={styles.infoIcon} /><div><span className={styles.infoLabel}>Department</span><span className={styles.infoValue}>{getDeptName(user.departmentId)}</span></div></div>
-        <div className={styles.infoItem}><Calendar size={13} className={styles.infoIcon} /><div><span className={styles.infoLabel}>Date Joined</span><span className={styles.infoValue}>{format(new Date(user.joinDate), 'MMM d, yyyy')}</span></div></div>
-        <div className={styles.infoItem}><Clock size={13} className={styles.infoIcon} /><div><span className={styles.infoLabel}>Last Login</span><span className={styles.infoValue}>{user.lastLogin ? format(new Date(user.lastLogin), 'MMM d, yyyy h:mm a') : 'Never'}</span></div></div>
+      <div className="grid grid-cols-[1fr_1fr] gap-3 mb-5">
+        <div className="flex items-start gap-2 py-3 px-4 bg-bg-subtle rounded-md border border-border-default [&>div]:flex [&>div]:flex-col [&>div]:min-w-0"><Mail size={13} className="text-text-tertiary shrink-0 mt-0.5" /><div><span className="text-xs text-text-tertiary block mb-0.5">Email</span><span className="text-sm font-medium text-text-primary block">{user.email}</span></div></div>
+        <div className="flex items-start gap-2 py-3 px-4 bg-bg-subtle rounded-md border border-border-default [&>div]:flex [&>div]:flex-col [&>div]:min-w-0"><Building2 size={13} className="text-text-tertiary shrink-0 mt-0.5" /><div><span className="text-xs text-text-tertiary block mb-0.5">Department</span><span className="text-sm font-medium text-text-primary block">{getDeptName(user.departmentId)}</span></div></div>
+        <div className="flex items-start gap-2 py-3 px-4 bg-bg-subtle rounded-md border border-border-default [&>div]:flex [&>div]:flex-col [&>div]:min-w-0"><Calendar size={13} className="text-text-tertiary shrink-0 mt-0.5" /><div><span className="text-xs text-text-tertiary block mb-0.5">Date Joined</span><span className="text-sm font-medium text-text-primary block">{format(new Date(user.joinDate), 'MMM d, yyyy')}</span></div></div>
+        <div className="flex items-start gap-2 py-3 px-4 bg-bg-subtle rounded-md border border-border-default [&>div]:flex [&>div]:flex-col [&>div]:min-w-0"><Clock size={13} className="text-text-tertiary shrink-0 mt-0.5" /><div><span className="text-xs text-text-tertiary block mb-0.5">Last Login</span><span className="text-sm font-medium text-text-primary block">{user.lastLogin ? format(new Date(user.lastLogin), 'MMM d, yyyy h:mm a') : 'Never'}</span></div></div>
       </div>
 
-      <div className={styles.ticketsSection}>
-        <h4 className={styles.ticketsSectionTitle}>Tickets Raised <span className={styles.ticketCount}>{userTickets.length}</span></h4>
+      <div className="border-t border-t-border-default pt-4">
+        <h4 className="text-sm font-semibold text-text-primary flex items-center gap-2 mb-3">Tickets Raised <span className="inline-flex items-center justify-center min-w-5 h-5 py-0 px-1 rounded-full bg-primary-subtle text-primary text-xs font-semibold">{userTickets.length}</span></h4>
         {shown.length === 0 ? (
-          <p className={styles.noTickets}>No tickets raised yet.</p>
+          <p className="text-sm text-text-tertiary m-0 py-3 px-0">No tickets raised yet.</p>
         ) : (
-          <div className={styles.ticketList}>
+          <div className="flex flex-col gap-2">
             {shown.map((t) => (
-              <div key={t.id} className={styles.ticketRow}>
-                <span className={styles.ticketTitle}>{t.title}</span>
-                <div className={styles.ticketMeta}>
+              <div key={t.id} className="flex items-center justify-between py-2 px-3 bg-bg-subtle rounded-md border border-border-default gap-3">
+                <span className="text-sm text-text-primary flex-1 whitespace-nowrap overflow-hidden text-ellipsis">{t.title}</span>
+                <div className="flex items-center gap-2 shrink-0">
                   <Badge variant={getStatusVariant(t.status)} size="sm">{formatStatus(t.status)}</Badge>
-                  <span className={styles.ticketDate}>{format(new Date(t.createdAt), 'MMM d')}</span>
+                  <span className="text-xs text-text-tertiary">{format(new Date(t.createdAt), 'MMM d')}</span>
                 </div>
               </div>
             ))}
             {userTickets.length > 5 && (
-              <p className={styles.viewAll}>+ {userTickets.length - 5} more tickets</p>
+              <p className="text-xs text-primary cursor-pointer mt-2">+ {userTickets.length - 5} more tickets</p>
             )}
           </div>
         )}
@@ -187,11 +186,11 @@ export function UsersPage(): ReactElement {
       header: 'Name',
       sortable: true,
       render: (u) => (
-        <button className={styles.nameCell} onClick={() => setDetailUser(u)}>
+        <button className="group/name-cell flex items-center gap-3 bg-transparent border-0 p-0 cursor-pointer text-left" onClick={() => setDetailUser(u)}>
           <Avatar initials={u.avatarInitials} color={u.avatarColor} size="sm" name={u.name} online={u.isOnline} />
-          <div className={styles.nameMeta}>
-            <span className={styles.nameText}>{u.name}</span>
-            <span className={styles.emailText}>{u.email}</span>
+          <div className="flex flex-col gap-0.5">
+            <span className="group-hover/name-cell:text-primary group-hover/name-cell:underline text-sm font-medium text-text-primary transition-colors duration-150 ease-ui">{u.name}</span>
+            <span className="text-xs text-text-tertiary">{u.email}</span>
           </div>
         </button>
       ),
@@ -205,7 +204,7 @@ export function UsersPage(): ReactElement {
           header: 'Portal access',
           render: (u: User) =>
             u.id === currentUser?.id ? (
-              <span className={styles.youLabel}>You</span>
+              <span className="text-xs text-text-tertiary">You</span>
             ) : (
               <Button
                 size="sm"
@@ -245,11 +244,11 @@ export function UsersPage(): ReactElement {
 
   return (
     <PageWrapper title="Users" subtitle="Manage user accounts, roles, and permissions" actions={isAdmin ? <Button leftIcon={<UserPlus size={16} />} onClick={addModal.open}>Add User</Button> : undefined}>
-      <div className={styles.toolbar}>
-        <Input placeholder="Search by name or email…" leftIcon={<Search size={15} />} value={search} onChange={(e) => setSearch(e.target.value)} wrapperClassName={styles.searchWrap} />
-        {isAdmin && <Select options={deptOptions} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} wrapperClassName={styles.filterSelect} />}
-        <Select options={roleOptions} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} wrapperClassName={styles.filterSelect} />
-        <Select options={statusOptions} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} wrapperClassName={styles.filterSelect} />
+      <div className="flex items-center gap-3 flex-wrap mb-5">
+        <Input placeholder="Search by name or email…" leftIcon={<Search size={15} />} value={search} onChange={(e) => setSearch(e.target.value)} wrapperClassName={'min-w-65 flex-[1_1_260px]'} />
+        {isAdmin && <Select options={deptOptions} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} wrapperClassName={'min-w-37.5 flex-[0_1_160px]'} />}
+        <Select options={roleOptions} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} wrapperClassName={'min-w-37.5 flex-[0_1_160px]'} />
+        <Select options={statusOptions} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} wrapperClassName={'min-w-37.5 flex-[0_1_160px]'} />
       </div>
 
       <DataTable<User>

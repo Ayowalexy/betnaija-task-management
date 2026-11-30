@@ -1,7 +1,14 @@
+import { cn } from '@/lib/cn';
 import React from 'react';
 import ReactDOM from 'react-dom';
 import { X } from 'lucide-react';
-import styles from './Modal.module.css';
+
+const SIZES = {
+  sm: 'max-w-100',
+  md: 'max-w-135',
+  lg: 'max-w-180',
+  xl: 'max-w-240',
+} as const;
 
 interface ModalProps {
   isOpen: boolean;
@@ -63,11 +70,11 @@ export function Modal({
     if (closeOnBackdrop && e.target === e.currentTarget) onClose();
   }
 
-  const modalCls = [styles.modal, styles[size]].join(' ');
+  const modalCls = cn('relative bg-bg-elevated border border-border-default rounded-xl shadow-(--shadow-xl) flex flex-col max-h-[calc(100vh_-_var(--space-8))] w-full animate-modal-in outline-none', SIZES[size]);
 
   return ReactDOM.createPortal(
     <div
-      className={styles.backdrop}
+      className="fixed inset-0 z-(--z-modal) bg-[rgb(0_0_0/0.5)] backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
       onClick={handleBackdropClick}
       role="dialog"
       aria-modal="true"
@@ -75,12 +82,12 @@ export function Modal({
     >
       <div ref={modalRef} className={modalCls} tabIndex={-1}>
         {title && (
-          <div className={styles.header}>
-            <h2 id="modal-title" className={styles.title}>
+          <div className="flex items-center justify-between py-5 px-6 border-b border-b-border-default shrink-0">
+            <h2 id="modal-title" className="text-lg font-semibold text-text-primary leading-tight m-0">
               {title}
             </h2>
             <button
-              className={styles.closeBtn}
+              className="flex items-center justify-center w-8 h-8 bg-transparent border-0 rounded-md text-text-tertiary cursor-pointer transition-colors duration-100 ease-ui shrink-0 hover:bg-bg-subtle hover:text-text-primary focus-visible:outline-2 focus-visible:outline-border-focus focus-visible:outline-offset-2"
               onClick={onClose}
               aria-label="Close modal"
             >
@@ -90,16 +97,15 @@ export function Modal({
         )}
         {!title && (
           <button
-            className={styles.closeBtn}
+            className="flex items-center justify-center w-8 h-8 bg-transparent border-0 rounded-md text-text-tertiary cursor-pointer transition-colors duration-100 ease-ui shrink-0 hover:bg-bg-subtle hover:text-text-primary focus-visible:outline-2 focus-visible:outline-border-focus focus-visible:outline-offset-2 absolute top-4 right-4"
             onClick={onClose}
             aria-label="Close modal"
-            style={{ position: 'absolute', top: 16, right: 16 }}
           >
             <X size={18} />
           </button>
         )}
-        <div className={styles.body}>{children}</div>
-        {footer && <div className={styles.footer}>{footer}</div>}
+        <div className="p-6 overflow-y-auto flex-1">{children}</div>
+        {footer && <div className="flex items-center justify-end gap-3 py-4 px-6 border-t border-t-border-default shrink-0">{footer}</div>}
       </div>
     </div>,
     document.body

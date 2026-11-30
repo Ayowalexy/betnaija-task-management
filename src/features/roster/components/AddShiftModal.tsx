@@ -3,6 +3,10 @@ import type { Shift } from '../../../types/index';
 import { USERS } from '../../../mocks/users';
 import { Modal, Button } from '../../../components/ui/index';
 
+const LABEL_CLASS = 'mb-1 block text-xs font-medium text-text-secondary';
+const INPUT_CLASS =
+  'w-full rounded-md border border-border-default bg-bg-subtle px-3 py-2 text-sm text-text-primary outline-none';
+
 interface AddShiftModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -36,55 +40,35 @@ export function AddShiftModal({ isOpen, onClose, onAdd, departmentId }: AddShift
     onClose();
   }
 
-  const inputStyle: React.CSSProperties = {
-    width: '100%',
-    padding: '8px 12px',
-    border: '1px solid var(--color-border-default)',
-    borderRadius: 'var(--radius-md)',
-    background: 'var(--color-bg-subtle)',
-    color: 'var(--color-text-primary)',
-    fontSize: 'var(--font-size-sm)',
-    boxSizing: 'border-box',
-    outline: 'none',
-  };
-
-  const labelStyle: React.CSSProperties = {
-    display: 'block',
-    fontSize: 'var(--font-size-xs)',
-    fontWeight: 'var(--font-weight-medium)',
-    color: 'var(--color-text-secondary)',
-    marginBottom: 4,
-  };
-
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Add Shift" footer={
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+      <div className="flex gap-2 justify-end">
         <Button variant="ghost" onClick={onClose} type="button">Cancel</Button>
         <Button variant="primary" type="submit" form="add-shift-form">Add Shift</Button>
       </div>
     }>
-      <form id="add-shift-form" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <form className="flex flex-col gap-4" id="add-shift-form" onSubmit={handleSubmit}>
         <div>
-          <label style={labelStyle}>Team Member</label>
-          <select style={inputStyle} value={userId} onChange={(e) => setUserId(e.target.value)}>
+          <label className={LABEL_CLASS}>Team Member</label>
+          <select className={INPUT_CLASS} value={userId} onChange={(e) => setUserId(e.target.value)}>
             {deptUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         </div>
         <div>
-          <label style={labelStyle}>Date</label>
-          <input style={inputStyle} type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          <label className={LABEL_CLASS}>Date</label>
+          <input className={INPUT_CLASS} type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label style={labelStyle}>Start Time</label>
-            <input style={inputStyle} type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
+            <label className={LABEL_CLASS}>Start Time</label>
+            <input className={INPUT_CLASS} type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
           </div>
           <div>
-            <label style={labelStyle}>End Time</label>
-            <input style={inputStyle} type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
+            <label className={LABEL_CLASS}>End Time</label>
+            <input className={INPUT_CLASS} type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
           </div>
         </div>
-        {error && <p style={{ margin: 0, color: 'var(--color-error)', fontSize: 'var(--font-size-xs)' }}>{error}</p>}
+        {error && <p className="m-0 text-error text-xs">{error}</p>}
       </form>
     </Modal>
   );

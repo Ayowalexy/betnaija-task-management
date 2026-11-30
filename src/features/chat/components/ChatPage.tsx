@@ -9,7 +9,6 @@ import { useChat } from '../hooks/useChat';
 import { ConversationList } from './ConversationList';
 import { MessageBubble } from './MessageBubble';
 import { MessageInput } from './MessageInput';
-import styles from './ChatPage.module.css';
 
 function formatDateSeparator(dateStr: string): string {
   const d = new Date(dateStr);
@@ -70,35 +69,35 @@ export function ChatPage() {
     : null;
 
   return (
-    <div className={styles.page}>
+    <div className="flex h-[calc(100vh_-_56px)] overflow-hidden bg-bg-base">
       <ConversationList
         conversations={conversations}
         activeId={activeConversation?.id ?? null}
         onSelect={setActiveConversation}
       />
 
-      <div className={styles.main}>
+      <div className="flex-1 flex flex-col min-w-0 bg-bg-elevated">
         {activeConversation ? (
           <>
-            <div className={styles.topBar}>
+            <div className="flex items-center gap-3 py-3 px-4 border-b border-b-border-default bg-bg-elevated shrink-0">
               {activeConversation.type === 'dm' && dmOther ? (
                 <Avatar initials={dmOther.avatarInitials} color={dmOther.avatarColor} size="sm" online={dmOther.isOnline} name={dmOther.name} />
               ) : (
-                <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--color-bg-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div className="w-9 h-9 rounded-[50%] bg-bg-muted flex items-center justify-center">
                   <Users size={18} color="var(--color-text-secondary)" />
                 </div>
               )}
-              <div className={styles.topBarInfo}>
-                <div className={styles.topBarName}>{getConvName()}</div>
-                <div className={styles.topBarSub}>{getConvSub()}</div>
+              <div className="flex-1 min-w-0">
+                <div className="text-base font-semibold text-text-primary leading-tight">{getConvName()}</div>
+                <div className="text-xs text-text-tertiary mt-0.5">{getConvSub()}</div>
               </div>
             </div>
 
-            <div className={styles.messages}>
+            <div className="flex-1 overflow-y-auto p-4 flex flex-col">
               {groupedMessages.map(({ date, msgs }) => (
                 <div key={date}>
-                  <div className={styles.dateSeparator}>
-                    <span className={styles.dateSeparatorText}>{formatDateSeparator(date)}</span>
+                  <div className="flex items-center gap-3 my-4 mx-0 before:flex-1 before:h-px before:bg-border-default after:flex-1 after:h-px after:bg-border-default">
+                    <span className="text-xs text-text-tertiary whitespace-nowrap py-0 px-2">{formatDateSeparator(date)}</span>
                   </div>
                   {msgs.map((msg, idx) => {
                     const sender = getUserById(msg.senderId);
@@ -118,10 +117,10 @@ export function ChatPage() {
             <MessageInput onSend={sendMessage} />
           </>
         ) : (
-          <div className={styles.emptyWrap}>
-            <div className={styles.emptyIcon}><MessageSquare size={28} /></div>
-            <p className={styles.emptyTitle}>Select a conversation</p>
-            <p className={styles.emptyDesc}>Choose from your conversations on the left or start a new message.</p>
+          <div className="flex-1 flex flex-col items-center justify-center text-text-tertiary gap-3">
+            <div className="w-16 h-16 rounded-full bg-bg-subtle flex items-center justify-center text-text-disabled"><MessageSquare size={28} /></div>
+            <p className="text-base font-medium text-text-secondary m-0">Select a conversation</p>
+            <p className="text-sm text-text-tertiary m-0">Choose from your conversations on the left or start a new message.</p>
           </div>
         )}
       </div>

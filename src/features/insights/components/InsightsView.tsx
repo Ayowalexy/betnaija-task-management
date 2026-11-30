@@ -6,7 +6,6 @@ import { PriorityTable, StatusChart } from './widgets/Distributions';
 import { AgentTable, BreachesTable, DepartmentTable, RequestorTable, RequestTypeTable, TransfersTable } from './widgets/Tables';
 import { Heatmap } from './widgets/Heatmap';
 import { BacklogChart, UsersPanel, UtilitiesPanel } from './widgets/Panels';
-import styles from './Insights.module.css';
 
 interface InsightsViewProps {
   data: InsightsData;
@@ -25,7 +24,7 @@ export function InsightsView({ data, sections, departmentScoped = false, onOpenT
   const has = (s: InsightSection) => sections.includes(s);
   const g = data.range.granularity;
   return (
-    <div className={styles.grid}>
+    <div className="grid grid-cols-12 gap-4 print:block">
       {has('kpis') && <KpiGrid kpis={data.kpis} previous={data.previous} keys={kpiKeys} />}
       {has('trend') && data.trend && <TrendCharts trend={data.trend} granularity={g} variant={trendVariant} />}
       {has('status') && data.status && <StatusChart data={data.status} />}

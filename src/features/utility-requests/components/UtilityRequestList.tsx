@@ -15,7 +15,6 @@ import { getUserById } from '../../../mocks/users.js';
 import { useUtilityRequestFilters } from '../hooks/useUtilityRequestFilters.js';
 import { UtilityRequestFilters } from './UtilityRequestFilters.js';
 import { STATUS_LABELS, getUtilityRequestStatusVariant } from '../types.js';
-import styles from './UtilityRequestList.module.css';
 
 interface UtilityRequestListProps {
   title: string;
@@ -39,7 +38,7 @@ export function UtilityRequestList({
       key: 'id',
       header: 'ID',
       width: '80px',
-      render: (r) => <span className={styles.idChip}>#{r.id.toUpperCase()}</span>,
+      render: (r) => <span className="text-xs font-medium text-text-tertiary font-mono tracking-wide">#{r.id.toUpperCase()}</span>,
     },
     {
       key: 'utility',
@@ -48,9 +47,9 @@ export function UtilityRequestList({
         const utility = getUtilityById(r.utilityId);
         const option = utility?.options.find((o) => o.id === r.utilityOptionId);
         return (
-          <span className={styles.utilityCell}>
-            <span className={styles.utilityName}>{utility?.name ?? r.utilityId}</span>
-            {option && <span className={styles.optionName}>{option.name}</span>}
+          <span className="flex flex-col gap-px">
+            <span className="text-sm font-medium text-text-primary">{utility?.name ?? r.utilityId}</span>
+            {option && <span className="text-xs text-text-tertiary">{option.name}</span>}
           </span>
         );
       },
@@ -71,7 +70,7 @@ export function UtilityRequestList({
       width: '130px',
       render: (r) => {
         const dept = getDeptById(r.departmentId);
-        return <span className={styles.deptCell}>{dept?.name ?? r.departmentId}</span>;
+        return <span className="text-sm text-text-secondary">{dept?.name ?? r.departmentId}</span>;
       },
     },
     {
@@ -80,7 +79,7 @@ export function UtilityRequestList({
       width: '160px',
       render: (r) => {
         const user = getUserById(r.requestorId);
-        return <span className={styles.requestorCell}>{user?.name ?? r.requestorId}</span>;
+        return <span className="text-sm text-text-secondary">{user?.name ?? r.requestorId}</span>;
       },
     },
     {
@@ -89,7 +88,7 @@ export function UtilityRequestList({
       width: '160px',
       sortable: true,
       render: (r) => (
-        <span className={styles.dateCell}>
+        <span className="text-xs text-text-tertiary whitespace-nowrap">
           {format(new Date(r.date), 'MMM d, yyyy')} · {r.startTime}–{r.endTime}
         </span>
       ),
@@ -100,7 +99,7 @@ export function UtilityRequestList({
       width: '100px',
       sortable: true,
       render: (r) => (
-        <span className={styles.dateCell}>{format(new Date(r.createdAt), 'MMM d, yyyy')}</span>
+        <span className="text-xs text-text-tertiary whitespace-nowrap">{format(new Date(r.createdAt), 'MMM d, yyyy')}</span>
       ),
     },
   ];
@@ -116,7 +115,7 @@ export function UtilityRequestList({
         </Button>
       }
     >
-      <div className={styles.container}>
+      <div className="flex flex-col gap-3">
         <UtilityRequestFilters
           filters={filters}
           onFilterChange={setFilter}
