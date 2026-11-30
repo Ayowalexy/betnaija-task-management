@@ -51,7 +51,7 @@ const SEED: StoredReport[] = [
     name: 'Technology team performance',
     description: 'How the Technology department is resolving tickets.',
     config: { datePreset: 'last_90_days', granularity: 'week', departmentIds: ['tech'], sections: ['kpis', 'trend', 'agents', 'requestTypes', 'heatmap'] },
-    ownerId: 'u1',
+    ownerId: 'u13',
     createdAt: now,
     updatedAt: now,
   },

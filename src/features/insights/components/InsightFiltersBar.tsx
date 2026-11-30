@@ -13,9 +13,12 @@ interface Props {
   departments: Department[];
   /** Dept heads are locked to their own department, so the picker is hidden for them. */
   showDepartments: boolean;
+  showPriority?: boolean;
+  showStatus?: boolean;
+  showInterval?: boolean;
 }
 
-export function InsightFiltersBar({ value, onChange, departments, showDepartments }: Props): ReactElement {
+export function InsightFiltersBar({ value, onChange, departments, showDepartments, showPriority = true, showStatus = true, showInterval = true }: Props): ReactElement {
   const set = (patch: Partial<InsightFilters>) => onChange({ ...value, ...patch });
   const isDirty =
     value.datePreset !== DEFAULT_FILTERS.datePreset ||
@@ -48,8 +51,13 @@ export function InsightFiltersBar({ value, onChange, departments, showDepartment
           onChange={(departmentIds) => set({ departmentIds })}
         />
       )}
-      <MultiSelect label="Priority" allLabel="All priorities" options={PRIORITY_OPTIONS} value={value.priorities ?? []} onChange={(priorities) => set({ priorities })} />
-      <MultiSelect label="Status" allLabel="All statuses" options={STATUS_OPTIONS} value={value.statuses ?? []} onChange={(statuses) => set({ statuses })} />
+      {showPriority && (
+        <MultiSelect label="Priority" allLabel="All priorities" options={PRIORITY_OPTIONS} value={value.priorities ?? []} onChange={(priorities) => set({ priorities })} />
+      )}
+      {showStatus && (
+        <MultiSelect label="Status" allLabel="All statuses" options={STATUS_OPTIONS} value={value.statuses ?? []} onChange={(statuses) => set({ statuses })} />
+      )}
+      {showInterval && (
       <Select
         label="Interval"
         options={GRANULARITY_OPTIONS}
@@ -57,6 +65,7 @@ export function InsightFiltersBar({ value, onChange, departments, showDepartment
         onChange={(e) => set({ granularity: e.target.value as Granularity })}
         wrapperClassName={styles.field}
       />
+      )}
       {isDirty && (
         <Button
           variant="ghost"

@@ -85,7 +85,6 @@ export function entityHref(e: Pick<AuditLogEntry, 'entityType' | 'entityId'>): s
     case 'department': return `/departments/${e.entityId}`;
     case 'utility': return `/utilities/${e.entityId}`;
     case 'utility_request': return `/utility-requests/${e.entityId}`;
-    case 'report': return `/reports/${e.entityId}`;
     default: return null;
   }
 }

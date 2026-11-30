@@ -325,27 +325,6 @@ export function computeInsights(filters: Partial<InsightFilters>): InsightsData 
         .sort((a, b) => b.count - a.count),
     };
   }
-  if (want('payments')) {
-    const ps = ds.payments.filter((p) => inRange(p.at, from, to) && deptMatch(p.departmentId));
-    const sum = (xs: typeof ps) => xs.reduce((s, p) => s + p.amount, 0);
-    const done = ps.filter((p) => p.status === 'completed');
-    data.payments = {
-      count: ps.length,
-      completedAmount: sum(done),
-      pendingAmount: sum(ps.filter((p) => p.status === 'pending')),
-      failedCount: ps.filter((p) => p.status === 'failed').length,
-      currency: 'NGN',
-      byStatus: ['completed', 'pending', 'failed'].map((s) => {
-        const xs = ps.filter((p) => p.status === s);
-        return { label: s, value: xs.length, amount: sum(xs) };
-      }).filter((x) => x.value),
-      byMethod: countBy(ps, (p) => p.method).map((m) => ({ ...m, amount: sum(done.filter((p) => p.method === m.label)) })),
-      trend: buckets(from, to, g).map((b) => {
-        const xs = ps.filter((p) => key(bucketStart(p.at, g)) === key(b));
-        return { bucket: key(b), amount: sum(xs.filter((p) => p.status === 'completed')), count: xs.length };
-      }),
-    };
-  }
   if (want('users')) {
     const users = useUserStore.getState().users.filter((u) => u.status !== 'removed' && (!f.departmentIds?.length || (u.departmentId && f.departmentIds.includes(u.departmentId))));
     const activeIn = users.filter((u) => T.some((t) => (t.requestorId === u.id || t.assigneeId === u.id) && inRange(t.createdAt, from, to)));

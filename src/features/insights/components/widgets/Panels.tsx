@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import type { InsightsData } from '@/services/insights';
 import { formatRole } from '@/lib/roles';
 import { SERIES } from '../../constants';
-import { bucketLabel, fmtMoney, fmtNumber, fmtPct } from '../../format';
+import { fmtNumber, fmtPct } from '../../format';
 import { BarCell, Card, Empty } from './Card';
 import { ChartTooltip } from './ChartTooltip';
 import styles from '../Insights.module.css';
@@ -70,33 +70,6 @@ export function UtilitiesPanel({ data }: { data: NonNullable<InsightsData['utili
             </tbody>
           </table>
         </div>
-      )}
-    </Card>
-  );
-}
-
-export function PaymentsPanel({ data, granularity }: { data: NonNullable<InsightsData['payments']>; granularity: 'day' | 'week' | 'month' }): ReactElement {
-  const fmtLabel = (b: string) => bucketLabel(b, granularity);
-  return (
-    <Card title="Payments" subtitle="Disbursements initiated from resolved tickets">
-      <div className={styles.statRow}>
-        <MiniStat label="Completed" value={fmtMoney(data.completedAmount, data.currency)} />
-        <MiniStat label="Pending" value={fmtMoney(data.pendingAmount, data.currency)} />
-        <MiniStat label="Payments" value={fmtNumber(data.count)} />
-        <MiniStat label="Failed" value={fmtNumber(data.failedCount)} />
-      </div>
-      {!data.trend.some((p) => p.amount > 0) ? (
-        <Empty>No completed payments in this period.</Empty>
-      ) : (
-        <ResponsiveContainer width="100%" height={180}>
-          <BarChart data={data.trend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
-            <XAxis dataKey="bucket" tickFormatter={fmtLabel} tick={axis} stroke="var(--chart-axis)" minTickGap={24} />
-            <YAxis tick={axis} stroke="var(--chart-axis)" tickFormatter={(v: number) => new Intl.NumberFormat(undefined, { notation: 'compact' }).format(v)} />
-            <Tooltip content={<ChartTooltip labelFormatter={fmtLabel} formatValue={(v) => fmtMoney(v, data.currency)} />} cursor={{ fill: 'var(--color-bg-muted)' }} />
-            <Bar dataKey="amount" name="Completed" fill={SERIES.amount} radius={[4, 4, 0, 0]} maxBarSize={28} />
-          </BarChart>
-        </ResponsiveContainer>
       )}
     </Card>
   );

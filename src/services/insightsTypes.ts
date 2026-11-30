@@ -26,7 +26,6 @@ export const INSIGHT_SECTIONS = [
   'backlog',
   'transfers',
   'utilities',
-  'payments',
   'users',
   'breaches',
 ] as const;
@@ -176,16 +175,6 @@ export interface InsightsData {
     approvalRate: number | null;
     byStatus: LabelValue[];
     byUtility: { utility: string; count: number; approved: number; rejected: number; pending: number }[];
-  };
-  payments?: {
-    count: number;
-    completedAmount: number;
-    pendingAmount: number;
-    failedCount: number;
-    currency: string;
-    byStatus: (LabelValue & { amount: number })[];
-    byMethod: (LabelValue & { amount: number })[];
-    trend: { bucket: string; amount: number; count: number }[];
   };
   users?: {
     total: number;

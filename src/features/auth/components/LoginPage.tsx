@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import logo from '../../../assets/logo.png';
 import { useAuthStore } from '../../../store/authStore';
@@ -9,21 +9,17 @@ import { useUserStore } from '../../../store/userStore';
 import { recordAudit } from '../../../store/auditStore';
 import { loginSchema } from '../schemas';
 import type { LoginFormValues } from '../types';
-import type { UserRole } from '../../../types/index';
+import { findTestAccount } from '../../../mocks/testAccounts';
 import styles from './LoginPage.module.css';
-
-const DEMO_ROLES: { label: string; role: UserRole }[] = [
-  { label: 'Root Admin', role: 'root_admin' },
-  { label: 'Dept Head', role: 'dept_head' },
-  { label: 'Team Member', role: 'team_member' },
-  { label: 'Insights Analyst', role: 'analyst' },
-];
 
 export function LoginPage() {
   const navigate = useNavigate();
   const login = useAuthStore((s) => s.login);
   const [showPassword, setShowPassword] = useState(false);
-  const [loginError, setLoginError] = useState<string | null>(null);
+  const [searchParams] = useSearchParams();
+  const [loginError, setLoginError] = useState<string | null>(
+    searchParams.get('reason') === 'disabled' ? 'Your access to the portal has been disabled. Contact your administrator.' : null,
+  );
 
   const {
     register,
@@ -37,7 +33,16 @@ export function LoginPage() {
     setLoginError(null);
     // Simulate async login
     await new Promise((r) => setTimeout(r, 600));
-    const user = useUserStore.getState().users.find((u) => u.email === values.email && u.status !== 'removed');
+    const users = useUserStore.getState().users;
+    const testAccount = findTestAccount(values.email);
+    if (testAccount && values.password !== testAccount.password) {
+      recordAudit({ action: 'login', entityType: 'auth', outcome: 'failure', errorMessage: 'Invalid user credentials', actor: null, body: { email: values.email } });
+      setLoginError('Incorrect email or password.');
+      return;
+    }
+    const user = testAccount
+      ? users.find((u) => u.id === testAccount.userId && u.status !== 'removed')
+      : users.find((u) => u.email === values.email && u.status !== 'removed');
     if (!user) {
       recordAudit({ action: 'login', entityType: 'auth', outcome: 'failure', errorMessage: 'Invalid user credentials', actor: null, body: { email: values.email } });
       setLoginError('No account found with that email address.');
@@ -48,14 +53,6 @@ export function LoginPage() {
       setLoginError('This account has been disabled. Contact your administrator.');
       return;
     }
-    recordAudit({ action: 'login', entityType: 'auth', actor: user });
-    login(user);
-    navigate(user.isFirstLogin ? '/reset-password' : '/dashboard');
-  };
-
-  const loginAsRole = (role: UserRole) => {
-    const user = useUserStore.getState().users.find((u) => u.role === role && u.status === 'active');
-    if (!user) return;
     recordAudit({ action: 'login', entityType: 'auth', actor: user });
     login(user);
     navigate(user.isFirstLogin ? '/reset-password' : '/dashboard');
@@ -174,21 +171,7 @@ export function LoginPage() {
           </button>
         </form>
 
-        {import.meta.env.DEV && (
-          <>
-            <div className={styles.divider}>dev only</div>
-            <div className={styles.devSwitcher}>
-              <span className={styles.devLabel}>Quick login</span>
-              <div className={styles.devButtons}>
-                {DEMO_ROLES.map(({ label, role }) => (
-                  <button key={role} className={styles.devBtn} onClick={() => loginAsRole(role)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </>
-        )}
+      
       </div>
     </div>
   );

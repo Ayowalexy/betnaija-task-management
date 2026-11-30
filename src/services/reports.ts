@@ -9,6 +9,7 @@ import { useUserStore } from '@/store/userStore';
 import { recordAudit } from '@/store/auditStore';
 import { computeInsights } from './insights';
 import type { InsightFilters, InsightsData } from './insightsTypes';
+import { INSIGHT_SECTIONS } from './insightsTypes';
 import { mockDelay } from './common';
 
 export interface SavedReport {
@@ -85,6 +86,8 @@ const toShare = (s: StoredShare): ReportShare => ({
 
 const toReport = (r: StoredReport): SavedReport => ({
   ...r,
+  // Drop sections that no longer exist (e.g. Payments) from reports saved earlier.
+  config: { ...r.config, sections: r.config.sections.filter((x) => (INSIGHT_SECTIONS as readonly string[]).includes(x)) },
   ownerName: ownerName(r.ownerId),
   activeShareCount: store().shares.filter((s) => s.reportId === r.id && shareStatus(s) === 'active').length,
 });
@@ -93,7 +96,7 @@ function findReport(id: string, forWrite: boolean): StoredReport {
   const r = store().reports.find((x) => x.id === id);
   if (!r) throw new Error('Report not found');
   const user = me();
-  if (forWrite && r.ownerId !== user?.id && user?.role !== 'root_admin') throw new Error('Only the report owner can change it.');
+  if (forWrite && r.ownerId !== user?.id) throw new Error('Only the report owner can change it.');
   return r;
 }
 

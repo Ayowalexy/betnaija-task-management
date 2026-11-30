@@ -52,7 +52,6 @@ export const SECTION_META: Record<InsightSection, { label: string; description: 
   backlog: { label: 'Backlog aging', description: 'How long open tickets have been waiting' },
   transfers: { label: 'Transfer flows', description: 'Tickets moved between departments' },
   utilities: { label: 'Utility requests', description: 'Bookings, approvals and most-requested utilities' },
-  payments: { label: 'Payments', description: 'Disbursements initiated from tickets' },
   users: { label: 'People & adoption', description: 'Accounts, roles and active usage' },
   breaches: { label: 'Worst SLA breaches', description: 'Tickets furthest past their deadline' },
 };

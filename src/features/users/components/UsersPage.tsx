@@ -35,15 +35,26 @@ function formatStatus(s: string): string {
 interface UserDetailModalProps {
   user: User | null;
   onClose: () => void;
+  /** When set, the modal shows access controls (super admin, not your own account). */
+  onToggleAccess?: (u: User) => void;
+  onRemove?: (u: User) => void;
 }
 
-function UserDetailModal({ user, onClose }: UserDetailModalProps): ReactElement | null {
+function UserDetailModal({ user, onClose, onToggleAccess, onRemove }: UserDetailModalProps): ReactElement | null {
   if (!user) return null;
+  const footer = onToggleAccess && onRemove ? (
+    <>
+      <Button variant="ghost" onClick={() => onRemove(user)} className={styles.removeBtn}>Remove user…</Button>
+      <Button variant={user.status === 'active' ? 'danger' : 'primary'} onClick={() => onToggleAccess(user)}>
+        {user.status === 'active' ? 'Disable access' : 'Enable access'}
+      </Button>
+    </>
+  ) : undefined;
   const userTickets = TICKETS.filter((t) => t.requestorId === user.id);
   const shown = userTickets.slice(0, 5);
 
   return (
-    <Modal isOpen title={user.name} onClose={onClose} size="lg">
+    <Modal isOpen title={user.name} onClose={onClose} size="lg" footer={footer}>
       <div className={styles.detailTop}>
         <Avatar initials={user.avatarInitials} color={user.avatarColor} size="lg" name={user.name} online={user.isOnline} />
         <div className={styles.detailMeta}>
@@ -188,6 +199,24 @@ export function UsersPage(): ReactElement {
     { key: 'department', header: 'Department', render: (u) => getDeptName(u.departmentId) },
     { key: 'role', header: 'Role', sortable: true, render: (u) => formatRole(u.role) },
     { key: 'status', header: 'Status', render: (u) => <UserStatusBadge status={u.status} /> },
+    ...(isAdmin
+      ? [{
+          key: 'access',
+          header: 'Portal access',
+          render: (u: User) =>
+            u.id === currentUser?.id ? (
+              <span className={styles.youLabel}>You</span>
+            ) : (
+              <Button
+                size="sm"
+                variant={u.status === 'active' ? 'outline' : 'secondary'}
+                onClick={(e) => { e.stopPropagation(); setSuspendUserId(u.id); }}
+              >
+                {u.status === 'active' ? 'Disable' : 'Enable'}
+              </Button>
+            ),
+        }]
+      : []),
     { key: 'lastLogin', header: 'Last Login', render: (u) => u.lastLogin ? format(new Date(u.lastLogin), 'MMM d, yyyy') : 'Never' },
     { key: 'joinDate', header: 'Date Joined', sortable: true, render: (u) => format(new Date(u.joinDate), 'MMM d, yyyy') },
     {
@@ -231,7 +260,12 @@ export function UsersPage(): ReactElement {
         emptyState={<EmptyState title="No users found" description={search ? 'Try adjusting your search.' : 'No users have been added yet.'} />}
       />
 
-      <UserDetailModal user={detailUser} onClose={() => setDetailUser(null)} />
+      <UserDetailModal
+        user={detailUser ? (allUsers.find((u) => u.id === detailUser.id) ?? null) : null}
+        onClose={() => setDetailUser(null)}
+        onToggleAccess={isAdmin && detailUser?.id !== currentUser?.id ? (u) => setSuspendUserId(u.id) : undefined}
+        onRemove={isAdmin && detailUser?.id !== currentUser?.id ? (u) => { setDetailUser(null); setRemoveUserId(u.id); } : undefined}
+      />
       <AddUserModal isOpen={addModal.isOpen} onClose={addModal.close} />
 
       <EditUserAccessModal user={accessUser} departments={DEPARTMENTS} onClose={() => setAccessUser(null)} onSaved={() => {}} />

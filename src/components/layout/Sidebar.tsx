@@ -91,7 +91,6 @@ export function Sidebar(): ReactElement {
         { label: 'Utility Request', to: '/utility-requests', icon: <ClipboardList size={18} /> },
         { label: 'Users', to: '/users', icon: <Users size={18} /> },
         { label: 'Analytics', to: '/analytics', icon: <BarChart3 size={18} /> },
-        { label: 'Reports', to: '/reports', icon: <FileBarChart2 size={18} /> },
         { label: 'Audit Log', to: '/audit-logs', icon: <ScrollText size={18} /> },
         { label: 'Chat', to: '/chat', icon: <MessageSquare size={18} />, badge: unreadChats },
         { label: 'Notifications', to: '/notifications', icon: <Bell size={18} />, badge: unreadNotifs },

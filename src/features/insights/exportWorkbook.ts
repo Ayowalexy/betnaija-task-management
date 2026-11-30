@@ -54,9 +54,6 @@ function sheetsFor(data: InsightsData, sections: InsightSection[]): [string, Row
   if (has('utilities') && data.utilities) {
     out.push(['Utilities', data.utilities.byUtility.map((u) => ({ Utility: u.utility, Requests: u.count, Approved: u.approved, Rejected: u.rejected, Pending: u.pending }))]);
   }
-  if (has('payments') && data.payments) {
-    out.push(['Payments', data.payments.trend.map((p) => ({ Period: p.bucket, [`Completed (${data.payments!.currency})`]: p.amount, Payments: p.count }))]);
-  }
   if (has('users') && data.users) {
     out.push(['Users', [
       ...data.users.byRole.map((r) => ({ Group: 'Role', Name: r.label, Users: r.value })),

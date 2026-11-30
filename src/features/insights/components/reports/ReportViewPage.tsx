@@ -47,7 +47,7 @@ export function ReportViewPage(): ReactElement {
   }, [load]);
 
   const { data, loading, error, reload } = useInsights(report?.config ?? DEFAULT_FILTERS);
-  const canEdit = !!report && (report.ownerId === currentUser?.id || currentUser?.role === 'root_admin');
+  const canEdit = !!report && report.ownerId === currentUser?.id;
   const deptNames = (report?.config.departmentIds ?? [])
     .map((d) => departments.find((x) => x.id === d)?.name)
     .filter(Boolean)
@@ -102,7 +102,7 @@ export function ReportViewPage(): ReactElement {
         <InsightsSkeleton />
       ) : (
         <div style={{ opacity: loading ? 0.55 : 1 }} aria-busy={loading}>
-          <InsightsView data={data} sections={report.config.sections} onOpenTicket={currentUser?.role === 'root_admin' ? (t) => navigate(`/tickets/${t}`) : undefined} />
+          <InsightsView data={data} sections={report.config.sections} />
         </div>
       )}
 

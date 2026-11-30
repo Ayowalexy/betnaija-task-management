@@ -50,10 +50,11 @@ function Delta({ current, previous, better }: { current: number | null; previous
   );
 }
 
-export function KpiGrid({ kpis, previous }: { kpis: InsightKpis; previous: InsightKpis }): ReactElement {
+export function KpiGrid({ kpis, previous, keys }: { kpis: InsightKpis; previous: InsightKpis; keys?: (keyof InsightKpis)[] }): ReactElement {
+  const shown = keys ? keys.map((key) => KPIS.find((k) => k.key === key)!).filter(Boolean) : KPIS;
   return (
     <div className={styles.kpiGrid}>
-      {KPIS.map((k) => (
+      {shown.map((k) => (
         <div key={k.key} className={styles.kpi}>
           <span className={styles.kpiLabel}>{k.label}</span>
           <span className={styles.kpiValue}>{k.format(kpis[k.key])}</span>

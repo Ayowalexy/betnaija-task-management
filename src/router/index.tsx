@@ -197,7 +197,7 @@ export const router = createBrowserRouter([
         path: '/reports',
         element: (
           <ErrorBoundary>
-            <RoleGuard allowed={['root_admin', 'analyst']}>
+            <RoleGuard allowed={['analyst']}>
               <ReportsPage />
             </RoleGuard>
           </ErrorBoundary>
@@ -207,7 +207,7 @@ export const router = createBrowserRouter([
         path: '/reports/:id',
         element: (
           <ErrorBoundary>
-            <RoleGuard allowed={['root_admin', 'analyst']}>
+            <RoleGuard allowed={['analyst']}>
               <ReportViewPage />
             </RoleGuard>
           </ErrorBoundary>

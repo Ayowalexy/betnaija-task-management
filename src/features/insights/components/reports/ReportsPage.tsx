@@ -53,7 +53,7 @@ export function ReportsPage(): ReactElement {
     return reports.filter((r) => r.name.toLowerCase().includes(q) || r.description?.toLowerCase().includes(q) || r.ownerName?.toLowerCase().includes(q));
   }, [reports, search]);
 
-  const canEdit = (r: SavedReport) => r.ownerId === currentUser?.id || currentUser?.role === 'root_admin';
+  const canEdit = (r: SavedReport) => r.ownerId === currentUser?.id;
 
   async function handleDuplicate(r: SavedReport) {
     try {

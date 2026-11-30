@@ -9,12 +9,14 @@ import { ChartTooltip } from './ChartTooltip';
 interface Props {
   trend: TrendPoint[];
   granularity: 'day' | 'week' | 'month';
+  /** 'volume' renders only the volume chart (the lighter admin / dept-head views). */
+  variant?: 'full' | 'volume';
 }
 
 const axis = { fontSize: 11, fill: 'var(--color-text-secondary)' };
 
 /** Two charts, not one dual-axis chart: counts and percentages never share a y-scale. */
-export function TrendCharts({ trend, granularity }: Props): ReactElement {
+export function TrendCharts({ trend, granularity, variant = 'full' }: Props): ReactElement {
   const fmtLabel = (b: string) => bucketLabel(b, granularity);
   const hasData = trend.some((p) => p.created || p.resolved);
   return (
@@ -40,6 +42,8 @@ export function TrendCharts({ trend, granularity }: Props): ReactElement {
           </ResponsiveContainer>
         )}
       </Card>
+      {variant === 'full' && (
+        <>
       <Card title="SLA compliance trend" subtitle="% of tickets resolved within deadline, per interval">
         {!trend.some((p) => p.complianceRate !== null) ? (
           <Empty>No tickets were resolved in this period.</Empty>
@@ -70,6 +74,8 @@ export function TrendCharts({ trend, granularity }: Props): ReactElement {
           </ResponsiveContainer>
         )}
       </Card>
+        </>
+      )}
     </>
   );
 }
