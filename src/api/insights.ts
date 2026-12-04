@@ -26,7 +26,6 @@ export const INSIGHT_SECTIONS = [
   'backlog',
   'transfers',
   'utilities',
-  'payments',
   'users',
   'breaches',
 ] as const;

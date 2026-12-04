@@ -1,4 +1,4 @@
-import type { SavedReport } from '@/services/reports';
+import type { SavedReport } from '@/api/reports';
 import { DATE_PRESET_OPTIONS } from './constants';
 
 export function periodLabel(r: Pick<SavedReport, 'config'>): string {

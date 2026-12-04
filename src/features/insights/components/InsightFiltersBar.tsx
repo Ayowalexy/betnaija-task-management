@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { Button, Input, Select } from '@/components/ui/index';
-import type { Granularity, InsightFilters, DatePreset } from '@/services/insights';
+import type { Granularity, InsightFilters, DatePreset } from '@/api/insights';
 import type { Department } from '@/types/index';
 import { DATE_PRESET_OPTIONS, DEFAULT_FILTERS, GRANULARITY_OPTIONS, PRIORITY_OPTIONS, STATUS_OPTIONS } from '../constants';
 import { MultiSelect } from './MultiSelect';

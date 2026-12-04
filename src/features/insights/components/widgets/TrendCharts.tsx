@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { TrendPoint } from '@/services/insights';
+import type { TrendPoint } from '@/api/insights';
 import { SERIES } from '../../constants';
 import { bucketLabel, fmtNumber } from '../../format';
 import { Card, Empty } from './Card';

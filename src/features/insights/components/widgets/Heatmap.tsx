@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import type { HeatCell } from '@/services/insights';
+import type { HeatCell } from '@/api/insights';
 import { DOW_LABELS } from '../../constants';
 import { Card, Empty } from './Card';
 

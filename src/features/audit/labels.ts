@@ -1,4 +1,4 @@
-import type { AuditLogEntry } from '@/services/audit';
+import type { AuditLogEntry } from '@/api/audit';
 
 const ENTITY_LABELS: Record<string, string> = {
   ticket: 'Ticket',

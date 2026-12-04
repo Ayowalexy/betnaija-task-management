@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { InsightsData } from '@/services/insights';
+import type { InsightsData } from '@/api/insights';
 import { formatRole } from '@/lib/roles';
 import { SERIES } from '../../constants';
 import { fmtNumber, fmtPct } from '../../format';

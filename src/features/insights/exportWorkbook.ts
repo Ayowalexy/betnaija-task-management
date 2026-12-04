@@ -1,4 +1,4 @@
-import type { InsightSection, InsightsData } from '@/services/insights';
+import type { InsightSection, InsightsData } from '@/api/insights';
 import { SECTION_META } from './constants';
 import { humanize } from './format';
 

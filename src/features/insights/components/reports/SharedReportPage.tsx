@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useParams } from 'react-router-dom';
+import axios from 'axios';
 import { format, formatDistanceToNow } from 'date-fns';
 import { Clock, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/index';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { reportsApi, ShareLinkError } from '@/services/reports';
-import type { SharedReportView } from '@/services/reports';
+import { reportsApi } from '@/api/reports';
+import type { SharedReportView } from '@/api/reports';
 import logo from '@/assets/logo.png';
 import { InsightsView } from '../InsightsView';
 import { InsightsSkeleton } from '../InsightsSkeleton';
@@ -27,14 +28,13 @@ export function SharedReportPage(): ReactElement {
         document.title = `${v.report.name} — Bet9ja`;
       })
       .catch((err: unknown) => {
-        const status = err instanceof ShareLinkError ? err.status : undefined;
+        const status = axios.isAxiosError(err) ? err.response?.status : undefined;
         setError(
           status === 410
             ? { title: 'This link has expired', description: 'Ask the person who shared it for a new link.' }
-            : {
-                title: 'Link not available',
-                description: 'This report link is invalid or has been revoked. (Demo build: share links only open in the browser that created them.)',
-              },
+            : status === 429
+              ? { title: 'Too many requests', description: 'Please wait a moment and refresh the page.' }
+              : { title: 'Link not available', description: 'This report link is invalid or has been revoked.' },
         );
       });
   }, [token]);

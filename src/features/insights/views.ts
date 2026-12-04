@@ -1,4 +1,4 @@
-import type { InsightKpis, InsightSection } from '@/services/insights';
+import type { InsightKpis, InsightSection } from '@/api/insights';
 import type { UserRole } from '@/types/index';
 import { ALL_SECTIONS } from './constants';
 

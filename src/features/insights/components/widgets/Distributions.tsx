@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { LabelValue, PriorityRow } from '@/services/insights';
+import type { LabelValue, PriorityRow } from '@/api/insights';
 import { SERIES } from '../../constants';
 import { fmtHours, fmtNumber, humanize } from '../../format';
 import { Card, CompliancePill, Empty } from './Card';

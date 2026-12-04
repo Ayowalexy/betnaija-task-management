@@ -1,5 +1,5 @@
-import type { DatePreset, InsightFilters, InsightSection } from '@/services/insights';
-import { INSIGHT_SECTIONS } from '@/services/insights';
+import type { DatePreset, InsightFilters, InsightSection } from '@/api/insights';
+import { INSIGHT_SECTIONS } from '@/api/insights';
 
 export const DATE_PRESET_OPTIONS: { value: DatePreset; label: string }[] = [
   { value: 'last_7_days', label: 'Last 7 days' },

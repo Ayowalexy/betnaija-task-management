@@ -1,6 +1,6 @@
 import { cn } from '@/lib/cn';
 import type { ReactElement } from 'react';
-import type { AgentRow, BreachRow, DepartmentRow, RequestorRow, RequestTypeRow, TransferRow } from '@/services/insights';
+import type { AgentRow, BreachRow, DepartmentRow, RequestorRow, RequestTypeRow, TransferRow } from '@/api/insights';
 import { fmtHours, fmtNumber, humanize } from '../../format';
 import { BarCell, Card, CompliancePill, Empty } from './Card';
 

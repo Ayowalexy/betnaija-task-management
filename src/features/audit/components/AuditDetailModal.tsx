@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { format } from 'date-fns';
 import { Badge, Modal } from '@/components/ui/index';
-import type { AuditLogEntry } from '@/services/audit';
+import type { AuditLogEntry } from '@/api/audit';
 import { formatRole } from '@/lib/roles';
 import { actionLabel, entityLabel } from '../labels';
 

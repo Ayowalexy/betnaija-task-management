@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import type { InsightKpis, InsightSection, InsightsData } from '@/services/insights';
+import type { InsightKpis, InsightSection, InsightsData } from '@/api/insights';
 import { KpiGrid } from './widgets/KpiGrid';
 import { TrendCharts } from './widgets/TrendCharts';
 import { PriorityTable, StatusChart } from './widgets/Distributions';

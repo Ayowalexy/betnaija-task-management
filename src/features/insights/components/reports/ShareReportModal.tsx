@@ -6,8 +6,8 @@ import { Copy, Link2, Ban } from 'lucide-react';
 import { Badge, Button, Input, Modal, Select } from '@/components/ui/index';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useToast } from '@/hooks/useToast';
-import { reportsApi, shareUrl } from '@/services/reports';
-import type { ReportShare, SavedReport } from '@/services/reports';
+import { reportsApi, shareUrl } from '@/api/reports';
+import type { ReportShare, SavedReport } from '@/api/reports';
 
 const EXPIRY_OPTIONS = [
   { value: '1h', label: '1 hour' },

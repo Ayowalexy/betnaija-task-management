@@ -1,7 +1,7 @@
 import { cn } from '@/lib/cn';
 import type { ReactElement } from 'react';
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
-import type { InsightKpis } from '@/services/insights';
+import type { InsightKpis } from '@/api/insights';
 import { deltaPct, fmtHours, fmtNumber, fmtPct } from '../../format';
 
 type Direction = 'up' | 'down' | 'none';
