@@ -1,10 +1,11 @@
 import { cn } from '@/lib/cn';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatDistanceToNow, format, addDays, isToday } from 'date-fns';
 import { Ticket, Plus, Calendar, Bell, Inbox, AlertCircle, CheckCircle2, Clock, ArrowRight } from 'lucide-react';
 import { useAuthStore } from '../../../store/authStore';
 import { TICKETS } from '../../../mocks/tickets';
-import { ROSTER } from '../../../mocks/roster';
+import { useRosterStore } from '../../../store/rosterStore';
 import { NOTIFICATIONS } from '../../../mocks/notifications';
 import { Badge, getStatusVariant, getPriorityVariant } from '../../../components/ui/index';
 import { Button } from '../../../components/ui/index';
@@ -12,8 +13,14 @@ import { Avatar } from '../../../components/ui/index';
 import { PageWrapper } from '../../../components/layout/PageWrapper';
 import type { Notification } from '../../../types/index';
 
-const TODAY = new Date('2026-06-26');
-const WEEK_END = addDays(TODAY, 7);
+function localDate(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function greeting(d: Date): string {
+  const h = d.getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
 
 const PRIORITY_BAR: Record<string, string> = {
   low: 'var(--color-priority-low)',
@@ -37,18 +44,21 @@ function notifIconClass(type: Notification['type']): string {
 export function TeamMemberDashboard() {
   const navigate = useNavigate();
   const currentUser = useAuthStore((s) => s.currentUser);
+  const shifts = useRosterStore((s) => s.shifts);
+  const [now] = useState(() => new Date());
   if (!currentUser) return null;
 
   const firstName = currentUser.name.split(' ')[0];
 
   const myOpenTickets = TICKETS.filter(
-    (t) => t.assigneeId === currentUser.id && t.status !== 'resolved' && t.status !== 'closed'
+    (t) => t.assigneeId === currentUser.id && t.status !== 'resolved' && t.status !== 'closed' && t.status !== 'rejected'
   );
   const myCreatedTickets = TICKETS.filter((t) => t.requestorId === currentUser.id);
-  const upcomingShifts = ROSTER.filter((s) => {
-    const d = new Date(s.date);
-    return s.userId === currentUser.id && d >= TODAY && d <= WEEK_END;
-  }).sort((a, b) => a.date.localeCompare(b.date));
+  const today = localDate(now);
+  const weekEnd = localDate(addDays(now, 7));
+  const upcomingShifts = shifts
+    .filter((s) => s.userId === currentUser.id && s.date >= today && s.date <= weekEnd)
+    .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
   const recentNotifs = NOTIFICATIONS.filter((n) => n.userId === currentUser.id)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 4);
@@ -61,8 +71,8 @@ export function TeamMemberDashboard() {
         {/* ── Welcome banner ── */}
         <div className="flex items-center justify-between gap-6 p-8 bg-[linear-gradient(135deg,_var(--color-primary)_0%,_#2f43c3_100%)] rounded-xl text-white shadow-(--shadow-md) [@media(max-width:600px)]:flex-col [@media(max-width:600px)]:items-start [@media(max-width:600px)]:p-6">
           <div className="flex flex-col gap-1">
-            <h1 className="text-2xl font-bold text-white m-0 leading-tight">Good morning, {firstName} 👋</h1>
-            <p className="text-sm text-[rgba(255,255,255,0.8)] m-0 font-medium">{format(TODAY, 'EEEE, MMMM d, yyyy')}</p>
+            <h1 className="text-2xl font-bold text-white m-0 leading-tight">{greeting(now)}, {firstName} 👋</h1>
+            <p className="text-sm text-[rgba(255,255,255,0.8)] m-0 font-medium">{format(now, 'EEEE, MMMM d, yyyy')}</p>
             <p className="text-sm text-[rgba(255,255,255,0.65)] m-0">Here's your activity overview</p>
           </div>
           <div className="flex items-center gap-4 shrink-0 [@media(max-width:600px)]:flex-row-reverse [@media(max-width:600px)]:justify-end">
@@ -72,8 +82,8 @@ export function TeamMemberDashboard() {
               size="lg"
             />
             <div className="flex flex-col items-end gap-0.5">
-              <span className="text-xl font-bold text-white leading-none">{format(TODAY, 'HH:mm')}</span>
-              <span className="text-xs text-[rgba(255,255,255,0.75)]">{format(TODAY, 'EEE, MMM d')}</span>
+              <span className="text-xl font-bold text-white leading-none">{format(now, 'HH:mm')}</span>
+              <span className="text-xs text-[rgba(255,255,255,0.75)]">{format(now, 'EEE, MMM d')}</span>
             </div>
           </div>
         </div>
