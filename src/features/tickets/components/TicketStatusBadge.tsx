@@ -1,8 +1,19 @@
+import { cn } from '@/lib/cn';
 import { useState, useRef, useEffect } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { TicketStatus } from '@/types/index';
 import { STATUS_TRANSITIONS } from '../types';
-import styles from './TicketStatusBadge.module.css';
+
+const STATUS_CLASSES: Record<TicketStatus, string> = {
+  open: 'bg-status-open-bg text-status-open-text',
+  in_progress: 'bg-status-in-progress-bg text-status-in-progress-text',
+  pending: 'bg-status-pending-bg text-status-pending-text',
+  transferred: 'bg-status-transferred-bg text-status-transferred-text',
+  escalated: 'bg-status-escalated-bg text-status-escalated-text',
+  resolved: 'bg-status-resolved-bg text-status-resolved-text',
+  defaulted: 'bg-status-defaulted-bg text-status-defaulted-text',
+  closed: 'bg-status-closed-bg text-status-closed-text',
+};
 
 const STATUS_LABELS: Record<TicketStatus, string> = {
   open: 'Open',
@@ -51,31 +62,30 @@ export function TicketStatusBadge({
   }
 
   return (
-    <div className={styles.root} ref={ref}>
+    <div className="relative inline-flex" ref={ref}>
       <button
         type="button"
-        className={`${styles.badge} ${styles[`status_${status.replace('_', '')}`]}`}
+        className={cn('inline-flex items-center gap-1 py-[3px] px-2 rounded-full text-xs font-medium border-0 whitespace-nowrap tracking-wide transition-opacity duration-100 ease-ui enabled:hover:opacity-85', STATUS_CLASSES[status], canChange ? 'cursor-pointer' : 'cursor-default')}
         onClick={() => canChange && setOpen((v) => !v)}
         aria-haspopup={canChange ? 'listbox' : undefined}
         aria-expanded={canChange ? open : undefined}
         disabled={!canChange}
-        style={{ cursor: canChange ? 'pointer' : 'default' }}
       >
-        <span className={styles.dot} aria-hidden="true" />
+        <span className="size-1.5 shrink-0 rounded-full bg-current opacity-70" aria-hidden="true" />
         {STATUS_LABELS[status]}
-        {canChange && <ChevronDown size={12} className={styles.chevron} aria-hidden="true" />}
+        {canChange && <ChevronDown size={12} className="opacity-70 ml-1" aria-hidden="true" />}
       </button>
       {open && canChange && (
-        <div className={styles.dropdown} role="listbox" aria-label="Change status">
+        <div className="absolute top-[calc(100%_+_var(--space-1))] left-0 z-(--z-dropdown) bg-bg-elevated border border-border-default rounded-md shadow-(--shadow-md) min-w-40 p-1 flex flex-col gap-0.5" role="listbox" aria-label="Change status">
           {transitions.map((s) => (
             <button
               key={s}
               type="button"
               role="option"
-              className={`${styles.option} ${styles[`status_${s.replace('_', '')}`]}`}
+              className={cn('flex items-center gap-2 py-2 px-3 rounded-sm border-0 bg-transparent text-sm font-medium cursor-pointer text-left w-full transition-colors duration-100 ease-ui hover:bg-bg-subtle', STATUS_CLASSES[s])}
               onClick={() => handleSelect(s)}
             >
-              <span className={styles.dot} aria-hidden="true" />
+              <span className="size-1.5 shrink-0 rounded-full bg-current opacity-70" aria-hidden="true" />
               {STATUS_LABELS[s]}
             </button>
           ))}

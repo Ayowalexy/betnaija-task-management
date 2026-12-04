@@ -1,3 +1,4 @@
+import { cn } from '@/lib/cn';
 import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -6,10 +7,11 @@ import { Button, Input, Modal } from '@/components/ui/index';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useToast } from '@/hooks/useToast';
-import { ticketsApi } from '@/api/tickets';
-import type { LinkedTicket, Ticket } from '@/types/index';
+import { ticketsApi } from '@/services/tickets';
+import type { Ticket } from '@/types/index';
+import { useTicketStore } from '@/store/ticketStore';
+import { getDeptById } from '@/mocks/departments';
 import { TicketStatusBadge } from './TicketStatusBadge';
-import styles from './LinkedTickets.module.css';
 
 interface Props {
   ticket: Ticket;
@@ -18,6 +20,14 @@ interface Props {
 }
 
 const shortId = (id: string) => `#${id.slice(0, 8).toUpperCase()}`;
+const deptName = (t: Ticket) => getDeptById(t.departmentId)?.name ?? null;
+
+interface LinkedTicket {
+  id: string;
+  title: string;
+  status: Ticket['status'];
+  departmentName: string | null;
+}
 
 /** Related-ticket links (duplicates, follow-ups, same root cause). Links are two-way. */
 export function LinkedTickets({ ticket, canEdit, onChanged }: Props): ReactElement | null {
@@ -27,9 +37,13 @@ export function LinkedTickets({ ticket, canEdit, onChanged }: Props): ReactEleme
   const [unlinkTarget, setUnlinkTarget] = useState<LinkedTicket | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const linked: LinkedTicket[] =
-    ticket.linkedTickets ??
-    ticket.linkedTicketIds.map((id) => ({ id, title: shortId(id), status: 'open' as const }));
+  const allTickets = useTicketStore((s) => s.tickets);
+  const linked: LinkedTicket[] = ticket.linkedTicketIds.map((id) => {
+    const t = allTickets.find((x) => x.id === id);
+    return t
+      ? { id, title: t.title, status: t.status, departmentName: deptName(t) }
+      : { id, title: shortId(id), status: 'open' as const, departmentName: null };
+  });
 
   if (!linked.length && !canEdit) return null;
 
@@ -49,9 +63,9 @@ export function LinkedTickets({ ticket, canEdit, onChanged }: Props): ReactEleme
   }
 
   return (
-    <div className={styles.section}>
-      <div className={styles.header}>
-        <h4 className={styles.title}>Linked tickets {linked.length > 0 && <span className={styles.count}>{linked.length}</span>}</h4>
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <h4 className="m-0 flex items-center gap-2 text-xs font-semibold text-text-secondary uppercase tracking-wide">Linked tickets {linked.length > 0 && <span className="py-0 px-1.5 rounded-full bg-bg-muted text-text-secondary">{linked.length}</span>}</h4>
         {canEdit && (
           <Button size="sm" variant="ghost" leftIcon={<Plus size={13} />} onClick={() => setPickerOpen(true)}>
             Link ticket
@@ -59,20 +73,20 @@ export function LinkedTickets({ ticket, canEdit, onChanged }: Props): ReactEleme
         )}
       </div>
       {!linked.length ? (
-        <p className={styles.empty}>No linked tickets. Link duplicates, follow-ups or tickets with the same root cause.</p>
+        <p className="m-0 py-2 px-0 text-sm text-text-tertiary list-none">No linked tickets. Link duplicates, follow-ups or tickets with the same root cause.</p>
       ) : (
-        <ul className={styles.list}>
+        <ul className="list-none m-0 p-0 flex flex-col gap-1">
           {linked.map((lt) => (
-            <li key={lt.id} className={styles.item}>
-              <button type="button" className={styles.itemMain} onClick={() => navigate(`/tickets/${lt.id}`)}>
-                <Link2 size={13} aria-hidden="true" className={styles.icon} />
-                <span className={styles.itemId}>{shortId(lt.id)}</span>
-                <span className={styles.itemTitle}>{lt.title}</span>
-                {lt.departmentName && <span className={styles.itemDept}>{lt.departmentName}</span>}
+            <li key={lt.id} className="flex items-center gap-2 py-2 px-3 border border-border-default rounded-md">
+              <button type="button" className="group/item-main flex-1 min-w-0 flex items-center gap-2 bg-transparent border-0 p-0 cursor-pointer text-left text-text-primary" onClick={() => navigate(`/tickets/${lt.id}`)}>
+                <Link2 size={13} aria-hidden="true" className="text-text-tertiary shrink-0" />
+                <span className="font-mono text-xs text-text-secondary shrink-0">{shortId(lt.id)}</span>
+                <span className="overflow-hidden text-ellipsis whitespace-nowrap text-sm group-hover/item-main:underline">{lt.title}</span>
+                {lt.departmentName && <span className="text-xs text-text-tertiary shrink-0">{lt.departmentName}</span>}
               </button>
               <TicketStatusBadge status={lt.status} ticketId={lt.id} readOnly />
               {canEdit && (
-                <button type="button" className={styles.unlink} onClick={() => setUnlinkTarget(lt)} aria-label={`Unlink ${lt.title}`} title="Unlink">
+                <button type="button" className="inline-flex p-1 border-0 bg-transparent rounded-sm text-text-tertiary cursor-pointer hover:text-error hover:bg-error-bg" onClick={() => setUnlinkTarget(lt)} aria-label={`Unlink ${lt.title}`} title="Unlink">
                   <Unlink size={14} />
                 </button>
               )}
@@ -177,21 +191,21 @@ function LinkTicketModal({ isOpen, ticket, excludeIds, onClose, onLinked }: Pick
         onChange={(e) => setQuery(e.target.value)}
         autoFocus
       />
-      <ul className={styles.results} role="listbox" aria-label="Tickets">
-        {loading && !results.length && <li className={styles.empty}>Searching…</li>}
-        {!loading && !results.length && <li className={styles.empty}>No tickets found.</li>}
+      <ul className="list-none p-0 max-h-85 overflow-y-auto flex flex-col gap-1 mt-3" role="listbox" aria-label="Tickets">
+        {loading && !results.length && <li className="m-0 py-2 px-0 text-sm text-text-tertiary list-none">Searching…</li>}
+        {!loading && !results.length && <li className="m-0 py-2 px-0 text-sm text-text-tertiary list-none">No tickets found.</li>}
         {results.map((t) => (
           <li key={t.id}>
             <button
               type="button"
               role="option"
               aria-selected={selected?.id === t.id}
-              className={`${styles.result} ${selected?.id === t.id ? styles.resultOn : ''}`}
+              className={cn('w-full flex items-center gap-2 py-2 px-3 border border-border-default rounded-md bg-bg-elevated cursor-pointer text-left text-text-primary hover:border-border-strong', selected?.id === t.id && 'border-primary bg-primary-subtle')}
               onClick={() => setSelected(t)}
             >
-              <span className={styles.itemId}>{shortId(t.id)}</span>
-              <span className={styles.itemTitle}>{t.title}</span>
-              {t.departmentName && <span className={styles.itemDept}>{t.departmentName}</span>}
+              <span className="font-mono text-xs text-text-secondary shrink-0">{shortId(t.id)}</span>
+              <span className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-sm">{t.title}</span>
+              {deptName(t) && <span className="text-xs text-text-tertiary shrink-0">{deptName(t)}</span>}
               <TicketStatusBadge status={t.status} ticketId={t.id} readOnly />
             </button>
           </li>

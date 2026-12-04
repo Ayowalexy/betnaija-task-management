@@ -17,7 +17,7 @@ import type { Department } from '@/types/index';
 import { createTicketSchema, OTHER_REQUEST_TYPE_ID } from '../schemas';
 import type { CreateTicketFormData } from '../schemas';
 import { TicketPriorityBadge } from './TicketPriorityBadge';
-import styles from './CreateTicketPage.module.css';
+import { TicketPriorityBadge } from './TicketPriorityBadge';
 
 const PRIORITY_OPTIONS = [
   { value: 'low', label: '● Low' },
@@ -58,13 +58,13 @@ interface FileListProps {
 function FileList({ files, onRemove }: FileListProps) {
   if (!files.length) return null;
   return (
-    <div className={styles.fileList}>
+    <div className="flex flex-col gap-2">
       {files.map((f, i) => (
-        <div key={`${f.name}-${i}`} className={styles.fileChip}>
+        <div key={`${f.name}-${i}`} className="flex items-center gap-2 py-2 px-3 bg-bg-subtle border border-border-default rounded-md text-xs">
           {getFileIcon(f.type)}
-          <span className={styles.fileName}>{f.name}</span>
-          <span className={styles.fileSize}>{formatBytes(f.size)}</span>
-          <button type="button" className={styles.fileRemove} onClick={() => onRemove(i)} aria-label={`Remove ${f.name}`}>
+          <span className="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-text-primary font-medium">{f.name}</span>
+          <span className="text-text-tertiary shrink-0">{formatBytes(f.size)}</span>
+          <button type="button" className="flex items-center justify-center bg-transparent border-0 cursor-pointer text-text-tertiary p-1 rounded-sm shrink-0 transition-colors duration-100 ease-ui hover:text-error hover:bg-error-bg" onClick={() => onRemove(i)} aria-label={`Remove ${f.name}`}>
             <X size={12} />
           </button>
         </div>
@@ -74,27 +74,26 @@ function FileList({ files, onRemove }: FileListProps) {
 }
 
 interface SLAInfoBannerProps {
-  dept: Department | null;
+  deptId: string;
   requestTypeId?: string;
 }
 
-function SLAInfoBanner({ dept, requestTypeId }: SLAInfoBannerProps) {
+function SLAInfoBanner({ deptId, requestTypeId }: SLAInfoBannerProps) {
+  const dept = getDeptById(deptId);
   if (!dept) return null;
   const requestType =
     requestTypeId && requestTypeId !== OTHER_REQUEST_TYPE_ID
-      ? (dept.requestTypes ?? []).find((rt) => rt.id === requestTypeId)
+      ? dept.requestTypes.find((rt) => rt.id === requestTypeId)
       : undefined;
   const sla = requestType?.sla ?? dept.sla;
-  const slaResponseMs = Number(sla?.responseTimeMs ?? 0);
-  const slaResolutionMs = Number(sla?.resolutionTimeMs ?? 0);
   return (
-    <div className={styles.slaBanner}>
-      <span className={styles.slaBannerTitle}>
+    <div className="flex items-center gap-3 flex-wrap py-3 px-4 bg-bg-subtle border border-border-default rounded-md text-sm">
+      <span className="font-semibold text-text-primary shrink-0">
         📋 SLA for {requestType ? requestType.name : dept.name}
       </span>
-      <div className={styles.slaPills}>
-        {slaResponseMs > 0 && <span className={styles.slaPillBlue}>Response: {formatMs(slaResponseMs)}</span>}
-        {slaResolutionMs > 0 && <span className={styles.slaPillOrange}>Resolution: {formatMs(slaResolutionMs)}</span>}
+      <div className="flex gap-2 flex-wrap">
+        <span className="inline-flex items-center py-1 px-3 bg-status-in-progress-bg text-status-in-progress-text rounded-full text-xs font-medium">Response: {formatMs(sla.responseTimeMs)}</span>
+        <span className="inline-flex items-center py-1 px-3 bg-priority-high-bg text-priority-high-text rounded-full text-xs font-medium">Resolution: {formatMs(sla.resolutionTimeMs)}</span>
       </div>
     </div>
   );
@@ -128,7 +127,7 @@ function TicketPreview({ isOpen, onClose, onSubmit, data, isSubmitting, dept }: 
       title="Preview Ticket"
       size="md"
       footer={
-        <div className={styles.previewFooter}>
+        <div className="flex justify-between gap-3">
           <Button type="button" variant="secondary" onClick={onClose}>
             <ChevronLeft size={16} /> Back to Edit
           </Button>
@@ -138,42 +137,42 @@ function TicketPreview({ isOpen, onClose, onSubmit, data, isSubmitting, dept }: 
         </div>
       }
     >
-      <div className={styles.previewBody}>
-        <div className={styles.previewRow}>
-          <span className={styles.previewLabel}>Title</span>
-          <span className={styles.previewValue}>{data.title || '—'}</span>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Title</span>
+          <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">{data.title || '—'}</span>
         </div>
-        <div className={styles.previewRow}>
-          <span className={styles.previewLabel}>Department</span>
-          <span className={styles.previewValue}>{dept?.name || '—'}</span>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Department</span>
+          <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">{dept?.name || '—'}</span>
         </div>
-        <div className={styles.previewRow}>
-          <span className={styles.previewLabel}>Request Type</span>
-          <span className={styles.previewValue}>{requestTypeName || '—'}</span>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Request Type</span>
+          <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">{requestTypeName || '—'}</span>
         </div>
-        <div className={styles.previewRow}>
-          <span className={styles.previewLabel}>Priority</span>
-          <span className={styles.previewValue}>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Priority</span>
+          <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">
             <span
-              className={styles.previewPriorityDot}
+              className="w-2.5 h-2.5 rounded-full shrink-0"
               style={{ background: priorityColors[data.priority ?? 'medium'] }}
             />
             {data.priority ? data.priority.charAt(0).toUpperCase() + data.priority.slice(1) : '—'}
           </span>
         </div>
-        <div className={styles.previewRow}>
-          <span className={styles.previewLabel}>Description</span>
-          <span className={styles.previewValue}>{data.description || '—'}</span>
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Description</span>
+          <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">{data.description || '—'}</span>
         </div>
         {(data.attachments?.length ?? 0) > 0 && (
-          <div className={styles.previewRow}>
-            <span className={styles.previewLabel}>Attachments</span>
-            <div className={styles.previewFiles}>
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Attachments</span>
+            <div className="flex flex-col gap-2">
               {data.attachments!.map((f, i) => (
-                <div key={i} className={styles.fileChip}>
+                <div key={i} className="flex items-center gap-2 py-2 px-3 bg-bg-subtle border border-border-default rounded-md text-xs">
                   {getFileIcon(f.type)}
-                  <span className={styles.fileName}>{f.name}</span>
-                  <span className={styles.fileSize}>{formatBytes(f.size)}</span>
+                  <span className="flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-text-primary font-medium">{f.name}</span>
+                  <span className="text-text-tertiary shrink-0">{formatBytes(f.size)}</span>
                 </div>
               ))}
             </div>
@@ -218,14 +217,10 @@ export function CreateTicketPage() {
   const selectedDeptId = watchedValues.departmentId ?? '';
   const selectedRequestTypeId = watchedValues.requestTypeId ?? '';
   const attachments = watchedValues.attachments ?? [];
-  const selectedDept = departments.find((d) => d.id === selectedDeptId) ?? null;
-  const requestTypeOptions = useMemo(() => getRequestTypeOptions(selectedDept), [selectedDept]);
-  // Priority is auto-filled from the selected request type's configured priority and can't be
-  // overridden (it would drift from the SLA that type carries). Only "Other" custom requests,
-  // which have no request type to derive from, let the requestor pick one.
-  const prevDeptIdRef = useRef(selectedDeptId);
+  const requestTypeOptions = React.useMemo(() => getRequestTypeOptions(selectedDeptId), [selectedDeptId]);
+  const prevDeptIdRef = React.useRef(selectedDeptId);
 
-  useEffect(() => {
+  React.useEffect(() => {
     if (prevDeptIdRef.current !== selectedDeptId) {
       prevDeptIdRef.current = selectedDeptId;
       setValue('requestTypeId', '');
@@ -234,21 +229,22 @@ export function CreateTicketPage() {
     }
   }, [selectedDeptId, setValue]);
 
-  useEffect(() => {
+  React.useEffect(() => {
     if (!selectedRequestTypeId || selectedRequestTypeId === OTHER_REQUEST_TYPE_ID) return;
-    const requestType = (selectedDept?.requestTypes ?? []).find((rt) => rt.id === selectedRequestTypeId);
+    const dept = getDeptById(selectedDeptId);
+    const requestType = dept?.requestTypes.find((rt) => rt.id === selectedRequestTypeId);
     if (requestType) {
       setValue('priority', requestType.priority);
     }
-  }, [selectedRequestTypeId, selectedDept, setValue]);
+  }, [selectedRequestTypeId, selectedDeptId, setValue]);
 
-  function handleDrop(e: DragEvent<HTMLDivElement>) {
+  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
     e.preventDefault();
     const newFiles = Array.from(e.dataTransfer.files);
     setValue('attachments', [...attachments, ...newFiles]);
   }
 
-  function handleFileInput(e: ChangeEvent<HTMLInputElement>) {
+  function handleFileInput(e: React.ChangeEvent<HTMLInputElement>) {
     const newFiles = Array.from(e.target.files ?? []);
     setValue('attachments', [...attachments, ...newFiles]);
   }
@@ -278,15 +274,15 @@ export function CreateTicketPage() {
 
   return (
     <PageWrapper title="New Ticket" subtitle="Submit a new support ticket">
-      <div className={styles.pageWrapper}>
-        <div className={styles.card}>
-          <div className={styles.cardHeader}>
-            <h1 className={styles.cardTitle}>Create New Ticket</h1>
-            <p className={styles.cardSubtitle}>Fill in the details below to submit a support ticket</p>
+      <div className="flex justify-center py-8 px-4 min-h-full bg-bg-base">
+        <div className="w-full max-w-180 bg-bg-elevated border border-border-default rounded-xl shadow-(--shadow-md) overflow-hidden">
+          <div className="[@media(max-width:600px)]:pl-5 [@media(max-width:600px)]:pr-5 pt-8 pb-6 px-8">
+            <h1 className="text-xl font-bold text-text-primary mb-1">Create New Ticket</h1>
+            <p className="text-sm text-text-tertiary m-0">Fill in the details below to submit a support ticket</p>
           </div>
-          <hr className={styles.divider} />
+          <hr className="m-0 border-0 border-t border-t-border-default" />
 
-          <form className={styles.formBody} noValidate>
+          <form className="flex flex-col gap-6 p-8 [@media(max-width:600px)]:pl-5 [@media(max-width:600px)]:pr-5" noValidate>
             <Input
               label="Title *"
               placeholder="Brief summary of the issue"
@@ -294,14 +290,14 @@ export function CreateTicketPage() {
               {...register('title')}
             />
 
-            <div className={styles.twoCol}>
+            <div className="grid grid-cols-[1fr_1fr] gap-4 [@media(max-width:600px)]:grid-cols-[1fr]">
               <Controller
                 name="departmentId"
                 control={control}
                 render={({ field }) => (
                   <Select
                     label="Department *"
-                    options={departments.map((d) => ({ value: d.id, label: d.name }))}
+                    options={DEPT_OPTIONS}
                     placeholder="Select department…"
                     error={errors.departmentId?.message}
                     {...field}
@@ -333,7 +329,7 @@ export function CreateTicketPage() {
               />
             )}
 
-            {/* Priority is derived from the request type, so it only appears once one is chosen:
+            {/* Priority comes from the request type, so it only appears once one is chosen:
                 read-only for configured types, editable only for a custom "Other" request. */}
             {selectedDeptId && selectedRequestTypeId && (
               selectedRequestTypeId === OTHER_REQUEST_TYPE_ID ? (
@@ -341,24 +337,21 @@ export function CreateTicketPage() {
                   name="priority"
                   control={control}
                   render={({ field }) => (
-                    <Select
-                      label="Priority *"
-                      options={PRIORITY_OPTIONS}
-                      error={errors.priority?.message}
-                      {...field}
-                    />
+                    <Select label="Priority *" options={PRIORITY_OPTIONS} error={errors.priority?.message} {...field} />
                   )}
                 />
               ) : (
-                <div className={styles.priorityReadonly}>
-                  <span className={styles.priorityReadonlyLabel}>Priority</span>
+                <div className="flex items-center flex-wrap gap-2 p-3 border border-dashed border-border-default rounded-md bg-bg-subtle">
+                  <span className="text-sm font-medium text-text-primary">Priority</span>
                   <TicketPriorityBadge priority={watchedValues.priority ?? 'medium'} />
-                  <span className={styles.priorityReadonlyHint}>Set by the “{requestTypeOptions.find((o) => o.value === selectedRequestTypeId)?.label}” request type</span>
+                  <span className="text-xs text-text-secondary">
+                    Set by the “{requestTypeOptions.find((o) => o.value === selectedRequestTypeId)?.label}” request type
+                  </span>
                 </div>
               )
             )}
 
-            {selectedDeptId && selectedRequestTypeId && <SLAInfoBanner dept={selectedDept} requestTypeId={selectedRequestTypeId} />}
+            {selectedDeptId && selectedRequestTypeId && <SLAInfoBanner deptId={selectedDeptId} requestTypeId={selectedRequestTypeId} />}
 
             <Textarea
               label="Description *"
@@ -368,12 +361,12 @@ export function CreateTicketPage() {
               {...register('description')}
             />
 
-            <div className={styles.uploadSection}>
-              <label className={styles.uploadLabel}>
-                <Paperclip size={14} /> Attachments <span className={styles.uploadOptional}>(optional)</span>
+            <div className="flex flex-col gap-3">
+              <label className="flex items-center gap-2 text-sm font-medium text-text-primary">
+                <Paperclip size={14} /> Attachments <span className="font-normal text-text-tertiary">(optional)</span>
               </label>
               <div
-                className={styles.dropZone}
+                className="flex flex-col items-center justify-center min-h-30 py-6 px-4 border-2 border-dashed border-border-strong rounded-lg bg-bg-subtle cursor-pointer transition-colors duration-150 ease-ui gap-2 hover:border-primary hover:bg-primary-subtle hover:outline-none focus-visible:border-primary focus-visible:bg-primary-subtle focus-visible:outline-none"
                 onDrop={handleDrop}
                 onDragOver={(e) => e.preventDefault()}
                 onClick={() => fileInputRef.current?.click()}
@@ -381,14 +374,14 @@ export function CreateTicketPage() {
                 tabIndex={0}
                 onKeyDown={(e) => e.key === 'Enter' && fileInputRef.current?.click()}
               >
-                <Upload size={24} className={styles.uploadIcon} />
-                <p className={styles.dropText}>Drag files here or click to browse</p>
-                <p className={styles.dropHint}>PDF, PNG, JPG, DOCX up to 10MB</p>
+                <Upload size={24} className="text-text-tertiary" />
+                <p className="text-sm font-medium text-text-primary m-0">Drag files here or click to browse</p>
+                <p className="text-xs text-text-tertiary m-0">PDF, PNG, JPG, DOCX up to 10MB</p>
                 <input
                   ref={fileInputRef}
                   type="file"
                   multiple
-                  className={styles.hiddenInput}
+                  className="hidden"
                   onChange={handleFileInput}
                   accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
                 />
@@ -396,7 +389,7 @@ export function CreateTicketPage() {
               <FileList files={attachments as File[]} onRemove={removeFile} />
             </div>
 
-            <div className={styles.formFooter}>
+            <div className="flex gap-3 justify-end border-t border-t-border-default pt-4">
               <Button type="button" variant="secondary" onClick={() => navigate('/tickets')}>
                 Cancel
               </Button>

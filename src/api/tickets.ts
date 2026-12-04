@@ -28,7 +28,7 @@ export interface CreateCommentPayload {
 
 export const ticketsApi = {
   list: async (
-    filters: Partial<TicketFilters> & { page?: number; limit?: number },
+    filters: Partial<TicketFilters> & { page?: number; limit?: number; requestorId?: string; sortBy?: string; sortOrder?: 'asc' | 'desc' },
   ): Promise<PaginatedResponse<Ticket>> => {
     const params: Record<string, unknown> = { page: filters.page ?? 1, limit: filters.limit ?? 25 };
     if (filters.search) params.search = filters.search;
@@ -40,6 +40,9 @@ export const ticketsApi = {
     if (filters.dateTo) params.dateTo = filters.dateTo;
     if (filters.slaBreachedFrom) params.slaBreachedFrom = filters.slaBreachedFrom;
     if (filters.slaBreachedTo) params.slaBreachedTo = filters.slaBreachedTo;
+    if (filters.requestorId) params.requestorId = filters.requestorId;
+    if (filters.sortBy) params.sortBy = filters.sortBy;
+    if (filters.sortOrder) params.sortOrder = filters.sortOrder;
     return apiGet<PaginatedResponse<Ticket>>('/tickets', { params });
   },
 
@@ -131,4 +134,18 @@ export const ticketsApi = {
   logChatEvent: async (ticketId: string, note: string): Promise<void> => {
     await apiPost(`/tickets/${ticketId}/chat-log`, { note });
   },
+
+  /** Latest comments / activity entries on tickets the caller can see (dashboards). */
+  activity: async (limit = 5): Promise<TicketActivity[]> => apiGet<TicketActivity[]>('/tickets/activity', { params: { limit } }),
 };
+
+export interface TicketActivity {
+  id: string;
+  ticketId: string;
+  ticketTitle: string;
+  content: string;
+  isActivityEntry: boolean;
+  activityText: string | null;
+  authorName: string | null;
+  createdAt: string;
+}

@@ -9,28 +9,23 @@ import { ticketsApi } from '@/api/tickets';
 import { analyticsApi } from '@/api/analytics';
 import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Button, Modal } from '@/components/ui/index';
-import { StatCard } from './StatCard';
 import type { Ticket as TicketType, AnalyticsData } from '@/types/index';
-import styles from './AdminDashboard.module.css';
+import { StatCard } from './StatCard';
 
-interface ReportModalState {
-  open: boolean;
-  dateFrom: string;
-  dateTo: string;
-}
-const INITIAL_REPORT_MODAL: ReportModalState = { open: false, dateFrom: '', dateTo: '' };
-
-// Every status except the two terminal ones — matches "still needs attention" intent.
+// Every status except the two terminal ones — "still needs attention".
 const NON_TERMINAL_STATUSES: TicketType['status'][] = [
   'open', 'in_progress', 'pending', 'transferred', 'escalated', 'defaulted', 'rejected',
 ];
 
 export function AdminDashboard() {
-  const [reportModal, setReportModal] = useState<ReportModalState>(INITIAL_REPORT_MODAL);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
 
   const [dueThisWeek, setDueThisWeek] = useState<TicketType[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     const thisWeekStart = new Date();
@@ -38,16 +33,12 @@ export function AdminDashboard() {
     thisWeekStart.setHours(0, 0, 0, 0);
 
     Promise.all([
-      // Dedicated, correctly-filtered fetch — the dashboard used to pull only the first 10
-      // tickets system-wide and slice that tiny, arbitrary sample for every stat card and
-      // both tables, which meant "Total Tickets" etc. never reflected the real counts.
       ticketsApi.list({ dateFrom: thisWeekStart.toISOString(), statuses: NON_TERMINAL_STATUSES, limit: 5 }),
       analyticsApi.get(),
     ]).then(([dueThisWeekRes, analyticsRes]) => {
       setDueThisWeek(dueThisWeekRes.data);
       setAnalytics(analyticsRes);
-      setLoading(false);
-    }).catch(() => setLoading(false));
+    }).catch(() => setLoadError(true)).finally(() => setLoading(false));
   }, []);
 
   const total = analytics?.summary?.totalTickets ?? 0;
@@ -56,8 +47,7 @@ export function AdminDashboard() {
   const breached = analytics?.summary?.currentlyBreached ?? 0;
   const overdue = analytics?.recentBreaches.slice(0, 5) ?? [];
 
-  // Real month-over-month change from the same trend chart shown below, instead of a
-  // hardcoded placeholder — omitted (rather than faked) when there isn't enough history yet.
+  // Real month-over-month change from the trend chart below — omitted (not faked) without history.
   const volume = analytics?.monthlyVolume ?? [];
   const totalTrend = volume.length >= 2
     ? (() => {
@@ -68,10 +58,10 @@ export function AdminDashboard() {
       })()
     : null;
 
-  if (loading) {
+  if (loading || loadError) {
     return (
       <PageWrapper title="Admin Dashboard" subtitle="System-wide overview">
-        <p style={{ color: 'var(--color-text-secondary)', padding: '2rem' }}>Loading…</p>
+        <p className="p-8 text-sm text-text-secondary">{loadError ? "Couldn't load the dashboard. Refresh to try again." : 'Loading…'}</p>
       </PageWrapper>
     );
   }
@@ -81,21 +71,21 @@ export function AdminDashboard() {
       title="Admin Dashboard"
       subtitle="System-wide overview"
       actions={
-        <Button variant="outline" size="sm" leftIcon={<Download size={14} />} onClick={() => setReportModal((m) => ({ ...m, open: true }))}>
+        <Button variant="outline" size="sm" leftIcon={<Download size={14} />} onClick={() => setReportOpen(true)}>
           Generate PDF Report
         </Button>
       }
     >
-      <div className={styles.statsGrid}>
+      <div className="grid grid-cols-4 gap-4 mb-6">
         <StatCard title="Total Tickets" value={total} icon={<Ticket size={20} color="var(--color-primary)" />} iconBg="var(--color-primary-subtle)" trend={totalTrend ?? undefined} />
         <StatCard title="Open Tickets" value={open} icon={<Activity size={20} color="var(--color-info)" />} iconBg="var(--color-info-bg)" />
         <StatCard title="In Progress" value={inProgress} icon={<Clock size={20} color="var(--color-warning)" />} iconBg="var(--color-warning-bg)" />
         <StatCard title="SLA Breached" value={breached} icon={<AlertCircle size={20} color="var(--color-error)" />} iconBg="var(--color-error-bg)" />
       </div>
 
-      <div className={styles.chartsRow}>
-        <div className={styles.card}>
-          <h3 className={styles.cardTitle}>Monthly Ticket Volume</h3>
+      <div className="grid grid-cols-[2fr_1fr_1fr] gap-4 mb-6">
+        <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
+          <h3 className="text-sm font-semibold text-text-primary mb-4">Monthly Ticket Volume</h3>
           <ResponsiveContainer width="100%" height={200}>
             <LineChart data={analytics?.monthlyVolume ?? []}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border-subtle)" />
@@ -107,8 +97,8 @@ export function AdminDashboard() {
           </ResponsiveContainer>
         </div>
 
-        <div className={styles.card}>
-          <h3 className={styles.cardTitle}>SLA Compliance by Dept</h3>
+        <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
+          <h3 className="text-sm font-semibold text-text-primary mb-4">SLA Compliance by Dept</h3>
           <ResponsiveContainer width="100%" height={200}>
             <BarChart data={analytics?.slaCompliance ?? []} layout="vertical">
               <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border-subtle)" />
@@ -120,8 +110,8 @@ export function AdminDashboard() {
           </ResponsiveContainer>
         </div>
 
-        <div className={styles.card}>
-          <h3 className={styles.cardTitle}>Tickets by Status</h3>
+        <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
+          <h3 className="text-sm font-semibold text-text-primary mb-4">Tickets by Status</h3>
           <ResponsiveContainer width="100%" height={200}>
             <PieChart>
               <Pie data={analytics?.ticketsByStatus ?? []} dataKey="value" nameKey="label" cx="50%" cy="50%" innerRadius={45} outerRadius={70}>
@@ -136,61 +126,63 @@ export function AdminDashboard() {
         </div>
       </div>
 
-      <div className={styles.tablesRow}>
-        <div className={styles.card}>
-          <h3 className={styles.cardTitle}>Overdue Tickets</h3>
-          <table className={styles.table}>
+      <div className="grid grid-cols-[1fr_1fr] gap-4 mb-6">
+        <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
+          <h3 className="text-sm font-semibold text-text-primary mb-4">Overdue Tickets</h3>
+          <table className="w-full border-collapse text-xs [&_th]:text-left [&_th]:py-2 [&_th]:px-3 [&_th]:text-text-tertiary [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-wider [&_th]:border-b [&_th]:border-b-border-default [&_td]:py-2 [&_td]:px-3 [&_td]:text-text-primary [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:align-middle [&_tr:last-child_td]:border-b-0 [&_tr:hover_td]:bg-bg-subtle">
             <thead><tr><th>Ticket</th><th>Dept</th><th>Overdue</th></tr></thead>
             <tbody>
               {overdue.map((b) => (
                 <tr key={b.ticketId}>
-                  <td><Link to={`/tickets/${b.ticketId}`} className={styles.ticketLink}>{b.title.slice(0, 28)}…</Link></td>
+                  <td><Link to={`/tickets/${b.ticketId}`} className="text-primary no-underline font-medium hover:underline">{b.title.length > 28 ? `${b.title.slice(0, 28)}…` : b.title}</Link></td>
                   <td>{b.department}</td>
-                  <td><span className={styles.overdueBadge}>{b.hoursOverdue}h</span></td>
+                  <td><span className="inline-flex py-0.5 px-1.5 rounded-full bg-error-bg text-error text-[10px] font-semibold">{b.hoursOverdue}h</span></td>
                 </tr>
               ))}
+              {overdue.length === 0 && <tr><td colSpan={3} className="text-text-tertiary!">No overdue tickets.</td></tr>}
             </tbody>
           </table>
         </div>
 
-        <div className={styles.card}>
-          <h3 className={styles.cardTitle}>Tickets Due This Week</h3>
-          <table className={styles.table}>
+        <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
+          <h3 className="text-sm font-semibold text-text-primary mb-4">Tickets Due This Week</h3>
+          <table className="w-full border-collapse text-xs [&_th]:text-left [&_th]:py-2 [&_th]:px-3 [&_th]:text-text-tertiary [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-wider [&_th]:border-b [&_th]:border-b-border-default [&_td]:py-2 [&_td]:px-3 [&_td]:text-text-primary [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:align-middle [&_tr:last-child_td]:border-b-0 [&_tr:hover_td]:bg-bg-subtle">
             <thead><tr><th>Ticket</th><th>Priority</th><th>Status</th></tr></thead>
             <tbody>
               {dueThisWeek.slice(0, 5).map((t) => (
                 <tr key={t.id}>
-                  <td><Link to={`/tickets/${t.id}`} className={styles.ticketLink}>{t.title.slice(0, 28)}…</Link></td>
+                  <td><Link to={`/tickets/${t.id}`} className="text-primary no-underline font-medium hover:underline">{t.title.length > 28 ? `${t.title.slice(0, 28)}…` : t.title}</Link></td>
                   <td>{t.priority}</td>
                   <td>{t.status.replace('_', ' ')}</td>
                 </tr>
               ))}
+              {dueThisWeek.length === 0 && <tr><td colSpan={3} className="text-text-tertiary!">Nothing new this week.</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
 
       <Modal
-        isOpen={reportModal.open}
-        onClose={() => setReportModal((m) => ({ ...m, open: false }))}
+        isOpen={reportOpen}
+        onClose={() => setReportOpen(false)}
         title="Generate PDF Report"
         footer={
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-            <Button variant="ghost" onClick={() => setReportModal((m) => ({ ...m, open: false }))}>Cancel</Button>
-            <Button variant="primary" onClick={() => { window.print(); setReportModal((m) => ({ ...m, open: false })); }}>Download</Button>
+          <div className="flex gap-2 justify-end">
+            <Button variant="ghost" onClick={() => setReportOpen(false)}>Cancel</Button>
+            <Button variant="primary" onClick={() => { window.print(); setReportOpen(false); }}>Download</Button>
           </div>
         }
       >
-        <div className={styles.modalBody}>
-          <p style={{ margin: 0, fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>Select a date range for the report.</p>
-          <div className={styles.dateRow}>
+        <div className="flex flex-col gap-4">
+          <p className="m-0 text-sm text-text-secondary">Select a date range for the report.</p>
+          <div className="grid grid-cols-[1fr_1fr] gap-3">
             <div>
-              <label className={styles.dateLabel}>From</label>
-              <input className={styles.dateInput} type="date" value={reportModal.dateFrom} onChange={(e) => setReportModal((m) => ({ ...m, dateFrom: e.target.value }))} />
+              <label className="text-xs font-medium text-text-secondary block mb-1">From</label>
+              <input className="w-full py-2 px-3 border border-border-default rounded-md bg-bg-subtle text-text-primary text-sm outline-none box-border" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
             </div>
             <div>
-              <label className={styles.dateLabel}>To</label>
-              <input className={styles.dateInput} type="date" value={reportModal.dateTo} onChange={(e) => setReportModal((m) => ({ ...m, dateTo: e.target.value }))} />
+              <label className="text-xs font-medium text-text-secondary block mb-1">To</label>
+              <input className="w-full py-2 px-3 border border-border-default rounded-md bg-bg-subtle text-text-primary text-sm outline-none box-border" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
             </div>
           </div>
         </div>

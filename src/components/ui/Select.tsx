@@ -1,6 +1,6 @@
+import { cn } from '@/lib/cn';
 import React from 'react';
 import { ChevronDown } from 'lucide-react';
-import styles from './Select.module.css';
 
 interface SelectOption {
   value: string;
@@ -34,23 +34,18 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     const generatedId = React.useId();
     const selectId = id ?? generatedId;
 
-    const selectCls = [
-      styles.select,
-      error ? styles.selectError : '',
-      !value && placeholder ? styles.placeholder : '',
-      className ?? '',
-    ]
-      .filter(Boolean)
-      .join(' ');
+    const selectCls = cn('w-full h-10 py-0 pl-3 pr-10 font-sans text-sm text-text-primary bg-bg-elevated border border-border-default rounded-md outline-none appearance-none cursor-pointer transition-[border-color,box-shadow] duration-150 ease-ui disabled:bg-bg-subtle disabled:text-text-disabled disabled:cursor-not-allowed', error
+        ? 'border-error focus:shadow-[0_0_0_3px_rgb(239_68_68/0.2)]'
+        : 'enabled:hover:border-border-strong focus:border-border-focus focus:shadow-(--shadow-focus)', !value && placeholder && 'text-text-placeholder', className);
 
     return (
-      <div className={[styles.wrapper, wrapperClassName ?? ''].filter(Boolean).join(' ')}>
+      <div className={cn('flex flex-col gap-1 w-full', wrapperClassName)}>
         {label && (
-          <label htmlFor={selectId} className={styles.label}>
+          <label htmlFor={selectId} className="text-sm font-medium text-text-primary leading-tight">
             {label}
           </label>
         )}
-        <div className={styles.selectWrap}>
+        <div className="relative flex items-center">
           <select
             ref={ref}
             id={selectId}
@@ -71,12 +66,12 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
               </option>
             ))}
           </select>
-          <span className={styles.chevron} aria-hidden="true">
+          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-text-tertiary pointer-events-none flex items-center" aria-hidden="true">
             <ChevronDown size={16} />
           </span>
         </div>
         {error && (
-          <span id={`${selectId}-error`} className={styles.error} role="alert">
+          <span id={`${selectId}-error`} className="text-xs text-error leading-normal" role="alert">
             {error}
           </span>
         )}

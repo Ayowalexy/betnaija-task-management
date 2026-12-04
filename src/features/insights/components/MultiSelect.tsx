@@ -1,7 +1,7 @@
+import { cn } from '@/lib/cn';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
-import styles from './MultiSelect.module.css';
 
 interface Option {
   value: string;
@@ -44,21 +44,21 @@ export function MultiSelect({ label, options, value, onChange, allLabel = 'All' 
         : `${value.length} selected`;
 
   return (
-    <div className={styles.wrap} ref={ref}>
-      <span className={styles.label}>{label}</span>
+    <div className="relative flex flex-col gap-1 min-w-37.5" ref={ref}>
+      <span className="text-xs font-medium text-text-secondary">{label}</span>
       <button
         type="button"
-        className={`${styles.trigger} ${value.length ? styles.active : ''}`}
+        className={cn('flex items-center justify-between gap-2 h-9 py-0 px-3 bg-bg-elevated border border-border-default rounded-md text-text-primary text-sm cursor-pointer text-left focus-visible:outline-none focus-visible:shadow-(--shadow-focus) focus-visible:border-border-focus', value.length && 'border-primary')}
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="listbox"
         aria-expanded={open}
       >
-        <span className={styles.summary}>{summary}</span>
+        <span className="overflow-hidden text-ellipsis whitespace-nowrap">{summary}</span>
         <ChevronDown size={14} aria-hidden="true" />
       </button>
       {open && (
-        <div className={styles.menu} role="listbox" aria-multiselectable="true" aria-label={label}>
-          <div className={styles.menuActions}>
+        <div className="absolute top-[calc(100%_+_4px)] left-0 min-w-55 max-h-75 overflow-y-auto bg-bg-elevated border border-border-default rounded-md shadow-(--shadow-lg) p-1 z-(--z-dropdown)" role="listbox" aria-multiselectable="true" aria-label={label}>
+          <div className="flex justify-between py-1 px-2 border-b border-b-border-subtle [&_button]:bg-transparent [&_button]:border-0 [&_button]:text-primary [&_button]:text-xs [&_button]:cursor-pointer [&_button]:py-0.5 [&_button]:px-0 mb-1">
             <button type="button" onClick={() => onChange(options.map((o) => o.value))}>Select all</button>
             <button type="button" onClick={() => onChange([])}>Clear</button>
           </div>
@@ -70,15 +70,15 @@ export function MultiSelect({ label, options, value, onChange, allLabel = 'All' 
                 type="button"
                 role="option"
                 aria-selected={selected}
-                className={styles.option}
+                className="flex items-center gap-2 w-full py-1.5 px-2 bg-transparent border-0 rounded-sm text-sm text-text-primary cursor-pointer text-left hover:bg-bg-muted"
                 onClick={() => toggle(o.value)}
               >
-                <span className={`${styles.box} ${selected ? styles.boxOn : ''}`}>{selected && <Check size={11} strokeWidth={3} />}</span>
+                <span className={cn('w-4 h-4 rounded-[4px] border-[1.5px] border-border-strong inline-flex items-center justify-center shrink-0', selected && 'bg-primary border-primary text-white')}>{selected && <Check size={11} strokeWidth={3} />}</span>
                 {o.label}
               </button>
             );
           })}
-          {!options.length && <div className={styles.none}>No options</div>}
+          {!options.length && <div className="p-2 text-sm text-text-tertiary">No options</div>}
         </div>
       )}
     </div>

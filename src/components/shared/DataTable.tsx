@@ -1,9 +1,16 @@
+import { cn } from '@/lib/cn';
 import { useState, useMemo } from 'react';
 import type { ReactNode, ReactElement } from 'react';
 import { ArrowUp, ArrowDown, ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { usePagination } from '@/hooks/usePagination';
 import { EmptyState } from './EmptyState';
-import styles from './DataTable.module.css';
+
+const TH_CLASS =
+  'whitespace-nowrap border-b border-b-border-default px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-text-secondary';
+const TD_CLASS = 'px-4 py-3 align-middle text-text-primary';
+const TR_CLASS = 'border-b border-b-border-subtle transition-colors duration-100 ease-ui last:border-b-0';
+const PAGE_BTN_CLASS =
+  'inline-flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-md border border-border-default bg-card-bg px-2 py-0 font-sans text-xs font-medium text-text-primary transition-colors duration-100 ease-ui enabled:hover:border-border-strong enabled:hover:bg-bg-subtle disabled:cursor-not-allowed disabled:opacity-40';
 
 export interface Column<T> {
   key: string;
@@ -60,10 +67,10 @@ function TableHeader<T>({
   onSelectAll,
 }: TableHeaderProps<T>): ReactElement {
   return (
-    <thead className={styles.thead}>
+    <thead className="bg-bg-subtle group-data-[sticky=true]/table:sticky group-data-[sticky=true]/table:top-0 group-data-[sticky=true]/table:z-(--z-raised)">
       <tr>
         {checkboxSelection && (
-          <th className={`${styles.th} ${styles.checkboxCol}`}>
+          <th className={cn(TH_CLASS, 'w-10 pl-4')}>
             <input
               type="checkbox"
               checked={allSelected}
@@ -77,14 +84,14 @@ function TableHeader<T>({
           return (
             <th
               key={col.key}
-              className={`${styles.th}${col.sortable ? ` ${styles.sortable}` : ''}${isActive ? ` ${styles.sortActive}` : ''}`}
+              className={cn(TH_CLASS, col.sortable && 'cursor-pointer select-none hover:text-text-primary')}
               style={col.width ? { width: col.width } : undefined}
               onClick={col.sortable ? () => onSort(col.key) : undefined}
             >
-              <span className={styles.thInner}>
+              <span className="inline-flex items-center gap-1">
                 {col.header}
                 {col.sortable && (
-                  <span className={styles.sortIcon} aria-hidden="true">
+                  <span className={cn('inline-flex shrink-0 text-text-tertiary', isActive && 'text-primary')} aria-hidden="true">
                     {!isActive && <ArrowUpDown size={12} />}
                     {isActive && sortDir === 'asc' && <ArrowUp size={12} />}
                     {isActive && sortDir === 'desc' && <ArrowDown size={12} />}
@@ -126,18 +133,18 @@ function TableBody<T>({
 
   if (loading) {
     return (
-      <tbody className={styles.tbody}>
+      <tbody >
         {Array.from({ length: 5 }, (_, i) => (
-          <tr key={i} className={styles.tr}>
+          <tr key={i} className={TR_CLASS}>
             {checkboxSelection && (
-              <td className={`${styles.td} ${styles.checkboxCell}`}>
-                <span className={styles.skeletonLine} style={{ width: 16, height: 16, display: 'block', borderRadius: 4 }} aria-hidden="true" />
+              <td className={cn(TD_CLASS, 'w-10 pl-4')}>
+                <span className="h-3.5 rounded-sm bg-[linear-gradient(90deg,_var(--color-bg-muted)_0%,_var(--color-bg-subtle)_50%,_var(--color-bg-muted)_100%)] bg-[length:200%_100%] animate-shimmer w-4 h-4 block rounded-[4px]" aria-hidden="true" />
               </td>
             )}
             {columns.map((col) => (
-              <td key={col.key} className={styles.skeletonCell}>
+              <td key={col.key} className="py-3 px-4">
                 <span
-                  className={styles.skeletonLine}
+                  className="h-3.5 rounded-sm bg-[linear-gradient(90deg,_var(--color-bg-muted)_0%,_var(--color-bg-subtle)_50%,_var(--color-bg-muted)_100%)] bg-[length:200%_100%] animate-shimmer"
                   style={{ width: `${60 + ((i * 13 + col.key.length * 7) % 35)}%` }}
                   aria-hidden="true"
                 />
@@ -151,8 +158,8 @@ function TableBody<T>({
 
   if (rows.length === 0) {
     return (
-      <tbody className={styles.tbody}>
-        <tr className={styles.emptyRow}>
+      <tbody >
+        <tr className="[&_td]:p-0 [&_td]:border-0">
           <td colSpan={colSpan}>
             {emptyState ?? (
               <EmptyState title="No data" description="Nothing to display here yet." />
@@ -164,19 +171,19 @@ function TableBody<T>({
   }
 
   return (
-    <tbody className={styles.tbody}>
+    <tbody >
       {rows.map((row) => {
         const id = keyExtractor(row);
         const isSelected = selectedIds.has(id);
         return (
           <tr
             key={id}
-            className={`${styles.tr}${onRowClick ? ` ${styles.clickable}` : ''}${isSelected ? ` ${styles.selected}` : ''}`}
+            className={cn(TR_CLASS, onRowClick && 'cursor-pointer hover:bg-primary-subtle', isSelected && 'bg-primary-subtle')}
             onClick={onRowClick ? () => onRowClick(row) : undefined}
           >
             {checkboxSelection && (
               <td
-                className={`${styles.td} ${styles.checkboxCell}`}
+                className={cn(TD_CLASS, 'w-10 pl-4')}
                 onClick={(e) => e.stopPropagation()}
               >
                 <input
@@ -188,7 +195,7 @@ function TableBody<T>({
               </td>
             )}
             {columns.map((col) => (
-              <td key={col.key} className={styles.td}>
+              <td key={col.key} className="py-3 px-4 text-text-primary align-middle">
                 {col.render(row)}
               </td>
             ))}
@@ -241,14 +248,14 @@ function PaginationControls({
   }, [totalPages, page]);
 
   return (
-    <div className={styles.pagination} role="navigation" aria-label="Table pagination">
-      <span className={styles.paginationInfo}>
+    <div className="flex items-center justify-between py-3 px-4 border-t border-t-border-default bg-bg-subtle gap-4 flex-wrap" role="navigation" aria-label="Table pagination">
+      <span className="text-xs text-text-secondary whitespace-nowrap">
         Showing {startItem}–{endItem} of {totalItems}
       </span>
-      <div className={styles.paginationControls}>
+      <div className="flex items-center gap-1">
         <button
           type="button"
-          className={styles.pageBtn}
+          className={PAGE_BTN_CLASS}
           onClick={prevPage}
           disabled={!canPrev}
           aria-label="Previous page"
@@ -258,12 +265,12 @@ function PaginationControls({
 
         {pages.map((p, i) =>
           p === 'dots' ? (
-            <span key={`dots-${i}`} className={styles.pageDots}>…</span>
+            <span key={`dots-${i}`} className="text-xs text-text-tertiary py-0 px-1 inline-flex items-center">…</span>
           ) : (
             <button
               key={p}
               type="button"
-              className={`${styles.pageBtn}${p === page ? ` ${styles.active}` : ''}`}
+              className={cn(PAGE_BTN_CLASS, p === page && 'border-primary bg-primary text-primary-text')}
               onClick={() => goToPage(p)}
               aria-label={`Page ${p}`}
               aria-current={p === page ? 'page' : undefined}
@@ -275,7 +282,7 @@ function PaginationControls({
 
         <button
           type="button"
-          className={styles.pageBtn}
+          className={PAGE_BTN_CLASS}
           onClick={nextPage}
           disabled={!canNext}
           aria-label="Next page"
@@ -381,8 +388,8 @@ export function DataTable<T>({
   };
 
   return (
-    <div className={`${styles.wrapper}${stickyHeader ? ` ${styles.stickyHeader}` : ''}`}>
-      <table className={styles.table} role="grid">
+    <div data-sticky={stickyHeader} className="group/table w-full overflow-x-auto rounded-lg border border-border-default bg-card-bg">
+      <table className="w-full border-collapse text-sm font-sans text-text-primary" role="grid">
         <TableHeader
           columns={columns}
           sortKey={sortKey}

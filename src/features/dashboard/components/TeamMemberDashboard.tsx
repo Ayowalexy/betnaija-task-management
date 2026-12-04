@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { cn } from '@/lib/cn';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatDistanceToNow, format, addDays, isToday } from 'date-fns';
 import { Ticket, Plus, Calendar, Bell, Inbox, AlertCircle, CheckCircle2, Clock, ArrowRight } from 'lucide-react';
@@ -10,11 +11,28 @@ import { Badge, getStatusVariant, getPriorityVariant } from '@/components/ui/ind
 import { Button } from '@/components/ui/index';
 import { Avatar } from '@/components/ui/index';
 import { PageWrapper } from '@/components/layout/PageWrapper';
-import type { Ticket as TicketType, Shift, Notification } from '@/types/index';
-import styles from './TeamMemberDashboard.module.css';
+import type { Notification, Shift, Ticket as TicketType } from '@/types/index';
 
-const TODAY = new Date();
-const WEEK_END = addDays(TODAY, 7);
+const NON_TERMINAL: TicketType['status'][] = ['open', 'in_progress', 'pending', 'transferred', 'escalated', 'defaulted'];
+
+function localDate(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function greeting(d: Date): string {
+  const h = d.getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
+interface DashboardData {
+  myOpenTickets: TicketType[];
+  myOpenTotal: number;
+  myCreatedTickets: TicketType[];
+  myCreatedTotal: number;
+  upcomingShifts: Shift[];
+  recentNotifs: Notification[];
+  unreadCount: number;
+}
 
 const PRIORITY_BAR: Record<string, string> = {
   low: 'var(--color-priority-low)',
@@ -30,144 +48,129 @@ function notifIcon(type: Notification['type']) {
 }
 
 function notifIconClass(type: Notification['type']): string {
-  if (type === 'ticket_resolved') return styles.iconGreen;
-  if (type === 'sla_warning' || type === 'ticket_escalated') return styles.iconOrange;
-  return styles.iconBlue;
+  if (type === 'ticket_resolved') return 'bg-success-bg text-success';
+  if (type === 'sla_warning' || type === 'ticket_escalated') return 'bg-priority-high-bg text-priority-high';
+  return 'bg-status-open-bg text-status-open';
 }
-
-interface DashboardState {
-  allTickets: TicketType[];
-  upcomingShifts: Shift[];
-  recentNotifs: Notification[];
-  loading: boolean;
-}
-const INITIAL_DASHBOARD: DashboardState = { allTickets: [], upcomingShifts: [], recentNotifs: [], loading: true };
 
 export function TeamMemberDashboard() {
   const navigate = useNavigate();
   const currentUser = useAuthStore((s) => s.currentUser);
-
-  const [dashboard, setDashboard] = useState<DashboardState>(INITIAL_DASHBOARD);
-  const { allTickets, upcomingShifts, recentNotifs, loading } = dashboard;
+  const [now] = useState(() => new Date());
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
+    if (!currentUser) return;
+    const today = new Date();
     Promise.all([
-      ticketsApi.list({ page: 1, limit: 25 }),
-      rosterApi.list(), // defaults to the current calendar month server-side
-      notificationsApi.list({ limit: 5 }),
-    ]).then(([ticketsRes, shiftsRes, notifsRes]) => {
-      const userId = currentUser?.id;
-      const shifts = shiftsRes.data
-        .filter((s) => {
-          const d = new Date(s.date);
-          return s.userId === userId && d >= TODAY && d <= WEEK_END;
-        })
-        .sort((a, b) => a.date.localeCompare(b.date));
-      setDashboard({
-        allTickets: ticketsRes.data,
-        upcomingShifts: shifts,
-        recentNotifs: notifsRes.data.slice(0, 4),
-        loading: false,
+      ticketsApi.list({ assigneeId: currentUser.id, statuses: NON_TERMINAL, limit: 5 }),
+      ticketsApi.list({ requestorId: currentUser.id, limit: 5 }),
+      rosterApi.list({ userId: currentUser.id, dateFrom: localDate(today), dateTo: localDate(addDays(today, 7)) }),
+      notificationsApi.list({ limit: 4 }),
+    ]).then(([open, created, shifts, notifs]) => {
+      setData({
+        myOpenTickets: open.data,
+        myOpenTotal: open.total,
+        myCreatedTickets: created.data,
+        myCreatedTotal: created.total,
+        upcomingShifts: [...shifts.data].sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime)),
+        recentNotifs: notifs.data,
+        unreadCount: notifs.unreadCount,
       });
-    }).catch(() => setDashboard((d) => ({ ...d, loading: false })));
-  }, [currentUser?.id]);
+    }).catch(() => setLoadError(true));
+  }, [currentUser]);
 
   if (!currentUser) return null;
-
-  const firstName = currentUser.name.split(' ')[0];
-
-  const myOpenTickets = allTickets.filter(
-    (t) => t.assigneeId === currentUser.id && t.status !== 'resolved' && t.status !== 'closed'
-  );
-  const myCreatedTickets = allTickets.filter((t) => t.requestorId === currentUser.id);
-  const unreadCount = recentNotifs.filter((n) => !n.isRead).length;
-
-  if (loading) {
+  if (!data) {
     return (
       <PageWrapper title="My Dashboard" subtitle="">
-        <p style={{ color: 'var(--color-text-secondary)', padding: '2rem' }}>Loading…</p>
+        <p className="p-8 text-sm text-text-secondary">{loadError ? "Couldn't load your dashboard. Refresh to try again." : 'Loading…'}</p>
       </PageWrapper>
     );
   }
 
+  const firstName = currentUser.name.split(' ')[0];
+  const { myOpenTickets, myOpenTotal, myCreatedTickets, myCreatedTotal, upcomingShifts, recentNotifs, unreadCount } = data;
+
   return (
     <PageWrapper title="My Dashboard" subtitle="">
-      <div className={styles.shell}>
+      <div className="flex flex-col gap-6 pb-8">
 
         {/* ── Welcome banner ── */}
-        <div className={styles.banner}>
-          <div className={styles.bannerLeft}>
-            <h1 className={styles.bannerGreeting}>Good morning, {firstName} 👋</h1>
-            <p className={styles.bannerDate}>{format(TODAY, 'EEEE, MMMM d, yyyy')}</p>
-            <p className={styles.bannerSub}>Here's your activity overview</p>
+        <div className="flex items-center justify-between gap-6 p-8 bg-[linear-gradient(135deg,_var(--color-primary)_0%,_#2f43c3_100%)] rounded-xl text-white shadow-(--shadow-md) [@media(max-width:600px)]:flex-col [@media(max-width:600px)]:items-start [@media(max-width:600px)]:p-6">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-2xl font-bold text-white m-0 leading-tight">{greeting(now)}, {firstName} 👋</h1>
+            <p className="text-sm text-[rgba(255,255,255,0.8)] m-0 font-medium">{format(now, 'EEEE, MMMM d, yyyy')}</p>
+            <p className="text-sm text-[rgba(255,255,255,0.65)] m-0">Here's your activity overview</p>
           </div>
-          <div className={styles.bannerRight}>
+          <div className="flex items-center gap-4 shrink-0 [@media(max-width:600px)]:flex-row-reverse [@media(max-width:600px)]:justify-end">
             <Avatar
               initials={currentUser.avatarInitials}
               color={currentUser.avatarColor}
               size="lg"
             />
-            <div className={styles.bannerTimeBlock}>
-              <span className={styles.bannerClock}>{format(TODAY, 'HH:mm')}</span>
-              <span className={styles.bannerDayLabel}>{format(TODAY, 'EEE, MMM d')}</span>
+            <div className="flex flex-col items-end gap-0.5">
+              <span className="text-xl font-bold text-white leading-none">{format(now, 'HH:mm')}</span>
+              <span className="text-xs text-[rgba(255,255,255,0.75)]">{format(now, 'EEE, MMM d')}</span>
             </div>
           </div>
         </div>
 
         {/* ── Stat mini-cards ── */}
-        <div className={styles.statRow}>
-          <div className={styles.statCard}>
-            <div className={`${styles.statIcon} ${styles.statIconBlue}`}><Ticket size={18} /></div>
-            <span className={styles.statNum}>{myOpenTickets.length}</span>
-            <span className={styles.statLabel}>Open Tickets</span>
+        <div className="grid grid-cols-4 gap-4 [@media(max-width:900px)]:grid-cols-2 [@media(max-width:600px)]:grid-cols-2">
+          <div className="flex flex-col items-start gap-2 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm)">
+            <div className={cn('flex items-center justify-center w-9 h-9 rounded-md shrink-0', 'bg-status-open-bg text-status-open')}><Ticket size={18} /></div>
+            <span className="text-xl font-bold text-text-primary leading-none">{myOpenTotal}</span>
+            <span className="text-xs text-text-tertiary font-medium">Open Tickets</span>
           </div>
-          <div className={styles.statCard}>
-            <div className={`${styles.statIcon} ${styles.statIconPurple}`}><Plus size={18} /></div>
-            <span className={styles.statNum}>{myCreatedTickets.length}</span>
-            <span className={styles.statLabel}>Tickets Created</span>
+          <div className="flex flex-col items-start gap-2 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm)">
+            <div className={cn('flex items-center justify-center w-9 h-9 rounded-md shrink-0', 'bg-status-transferred-bg text-status-transferred')}><Plus size={18} /></div>
+            <span className="text-xl font-bold text-text-primary leading-none">{myCreatedTotal}</span>
+            <span className="text-xs text-text-tertiary font-medium">Tickets Created</span>
           </div>
-          <div className={styles.statCard}>
-            <div className={`${styles.statIcon} ${styles.statIconGreen}`}><Calendar size={18} /></div>
-            <span className={styles.statNum}>{upcomingShifts.length}</span>
-            <span className={styles.statLabel}>Upcoming Shifts</span>
+          <div className="flex flex-col items-start gap-2 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm)">
+            <div className={cn('flex items-center justify-center w-9 h-9 rounded-md shrink-0', 'bg-success-bg text-success')}><Calendar size={18} /></div>
+            <span className="text-xl font-bold text-text-primary leading-none">{upcomingShifts.length}</span>
+            <span className="text-xs text-text-tertiary font-medium">Upcoming Shifts</span>
           </div>
-          <div className={styles.statCard}>
-            <div className={`${styles.statIcon} ${styles.statIconOrange}`}><Bell size={18} /></div>
-            <span className={styles.statNum}>{unreadCount}</span>
-            <span className={styles.statLabel}>Unread Notifs</span>
+          <div className="flex flex-col items-start gap-2 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm)">
+            <div className={cn('flex items-center justify-center w-9 h-9 rounded-md shrink-0', 'bg-priority-high-bg text-priority-high')}><Bell size={18} /></div>
+            <span className="text-xl font-bold text-text-primary leading-none">{unreadCount}</span>
+            <span className="text-xs text-text-tertiary font-medium">Unread Notifs</span>
           </div>
         </div>
 
         {/* ── Main 2-col grid ── */}
-        <div className={styles.mainGrid}>
+        <div className="grid grid-cols-[1fr_1fr] gap-6 items-start [@media(max-width:900px)]:grid-cols-[1fr]">
 
           {/* Left column */}
-          <div className={styles.col}>
+          <div className="flex flex-col gap-5">
 
             {/* My Open Tickets */}
-            <div className={styles.card}>
-              <div className={styles.cardHeader}>
-                <span className={styles.cardTitle}>My Open Tickets</span>
-                <div className={styles.cardHeaderRight}>
-                  <span className={styles.countBadge}>{myOpenTickets.length}</span>
-                  <Link to="/tickets" className={styles.viewAll}>View all <ArrowRight size={12} /></Link>
+            <div className="bg-bg-elevated border border-border-default rounded-lg p-5 shadow-(--shadow-sm)">
+              <div className="flex items-center justify-between mb-4">
+                <span className="text-sm font-semibold text-text-primary">My Open Tickets</span>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center justify-center min-w-5 h-5 py-0 px-1 bg-bg-muted rounded-full text-xs font-semibold text-text-secondary">{myOpenTotal}</span>
+                  <Link to="/tickets" className="inline-flex items-center gap-[3px] text-xs text-primary no-underline font-medium whitespace-nowrap hover:underline">View all <ArrowRight size={12} /></Link>
                 </div>
               </div>
               {myOpenTickets.length === 0 ? (
-                <div className={styles.emptyState}>
-                  <Inbox size={32} className={styles.emptyIcon} />
+                <div className="flex flex-col items-center gap-3 text-text-tertiary text-sm text-center pt-8 pb-4">
+                  <Inbox size={32} className="text-border-strong" />
                   <p>No open tickets. Great work! 🎉</p>
                 </div>
               ) : (
-                <div className={styles.ticketList}>
+                <div className="flex flex-col gap-0">
                   {myOpenTickets.slice(0, 5).map((t) => (
-                    <Link key={t.id} to={`/tickets/${t.id}`} className={styles.ticketRow}>
-                      <span className={styles.priorityBar} style={{ background: PRIORITY_BAR[t.priority] }} />
-                      <span className={styles.ticketTitle}>{t.title}</span>
+                    <Link key={t.id} to={`/tickets/${t.id}`} className="flex items-center gap-3 py-3 px-2 border-b border-b-border-subtle no-underline rounded-md transition-colors duration-100 ease-ui last:border-b-0 hover:bg-bg-subtle">
+                      <span className="w-1 min-h-9 rounded-full shrink-0 self-stretch" style={{ background: PRIORITY_BAR[t.priority] }} />
+                      <span className="flex-1 min-w-0 text-sm font-medium text-text-primary overflow-hidden text-ellipsis whitespace-nowrap">{t.title}</span>
                       <Badge variant={getStatusVariant(t.status)} size="sm">
                         {t.status.replace('_', ' ')}
                       </Badge>
-                      <span className={styles.timeAgo}>
+                      <span className="text-xs text-text-tertiary whitespace-nowrap shrink-0">
                         {formatDistanceToNow(new Date(t.createdAt), { addSuffix: true })}
                       </span>
                     </Link>
@@ -177,29 +180,29 @@ export function TeamMemberDashboard() {
             </div>
 
             {/* Tickets I Created */}
-            <div className={styles.card}>
-              <div className={styles.cardHeader}>
-                <span className={styles.cardTitle}>Tickets I Created</span>
-                <div className={styles.cardHeaderRight}>
-                  <span className={styles.countBadge}>{myCreatedTickets.length}</span>
-                  <Link to="/tickets" className={styles.viewAll}>View all <ArrowRight size={12} /></Link>
+            <div className="bg-bg-elevated border border-border-default rounded-lg p-5 shadow-(--shadow-sm)">
+              <div className="flex items-center justify-between mb-4">
+                <span className="text-sm font-semibold text-text-primary">Tickets I Created</span>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center justify-center min-w-5 h-5 py-0 px-1 bg-bg-muted rounded-full text-xs font-semibold text-text-secondary">{myCreatedTotal}</span>
+                  <Link to="/tickets" className="inline-flex items-center gap-[3px] text-xs text-primary no-underline font-medium whitespace-nowrap hover:underline">View all <ArrowRight size={12} /></Link>
                 </div>
               </div>
               {myCreatedTickets.length === 0 ? (
-                <div className={styles.emptyState}>
-                  <Inbox size={32} className={styles.emptyIcon} />
+                <div className="flex flex-col items-center gap-3 text-text-tertiary text-sm text-center pt-8 pb-4">
+                  <Inbox size={32} className="text-border-strong" />
                   <p>You haven't created any tickets yet.</p>
                 </div>
               ) : (
-                <div className={styles.ticketList}>
+                <div className="flex flex-col gap-0">
                   {myCreatedTickets.slice(0, 5).map((t) => (
-                    <Link key={t.id} to={`/tickets/${t.id}`} className={styles.ticketRow}>
-                      <span className={styles.priorityBar} style={{ background: PRIORITY_BAR[t.priority] }} />
-                      <span className={styles.ticketTitle}>{t.title}</span>
+                    <Link key={t.id} to={`/tickets/${t.id}`} className="flex items-center gap-3 py-3 px-2 border-b border-b-border-subtle no-underline rounded-md transition-colors duration-100 ease-ui last:border-b-0 hover:bg-bg-subtle">
+                      <span className="w-1 min-h-9 rounded-full shrink-0 self-stretch" style={{ background: PRIORITY_BAR[t.priority] }} />
+                      <span className="flex-1 min-w-0 text-sm font-medium text-text-primary overflow-hidden text-ellipsis whitespace-nowrap">{t.title}</span>
                       <Badge variant={getPriorityVariant(t.priority)} size="sm">
                         {t.priority}
                       </Badge>
-                      <span className={styles.timeAgo}>{format(new Date(t.createdAt), 'MMM d')}</span>
+                      <span className="text-xs text-text-tertiary whitespace-nowrap shrink-0">{format(new Date(t.createdAt), 'MMM d')}</span>
                     </Link>
                   ))}
                 </div>
@@ -209,37 +212,37 @@ export function TeamMemberDashboard() {
           </div>
 
           {/* Right column */}
-          <div className={styles.col}>
+          <div className="flex flex-col gap-5">
 
             {/* Upcoming Shifts */}
-            <div className={styles.card}>
-              <div className={styles.cardHeader}>
-                <span className={styles.cardTitle}>Upcoming Shifts</span>
-                <Link to="/roster" className={styles.viewAll}>View roster <ArrowRight size={12} /></Link>
+            <div className="bg-bg-elevated border border-border-default rounded-lg p-5 shadow-(--shadow-sm)">
+              <div className="flex items-center justify-between mb-4">
+                <span className="text-sm font-semibold text-text-primary">Upcoming Shifts</span>
+                <Link to="/roster" className="inline-flex items-center gap-[3px] text-xs text-primary no-underline font-medium whitespace-nowrap hover:underline">View roster <ArrowRight size={12} /></Link>
               </div>
               {upcomingShifts.length === 0 ? (
-                <div className={styles.emptyState}>
-                  <Calendar size={32} className={styles.emptyIcon} />
+                <div className="flex flex-col items-center gap-3 text-text-tertiary text-sm text-center pt-8 pb-4">
+                  <Calendar size={32} className="text-border-strong" />
                   <p>No upcoming shifts this week.</p>
                 </div>
               ) : (
-                <div className={styles.shiftList}>
+                <div className="flex flex-col gap-3">
                   {upcomingShifts.map((s) => {
-                    const d = new Date(s.date);
+                    const d = new Date(`${s.date}T00:00:00`);
                     const todayShift = isToday(d);
                     return (
-                      <div key={s.id} className={styles.shiftRow}>
-                        <div className={`${styles.shiftCalIcon} ${todayShift ? styles.shiftCalIconToday : ''}`}>
-                          <span className={styles.shiftDayAbbr}>{format(d, 'EEE')}</span>
-                          <span className={styles.shiftDayNum}>{format(d, 'd')}</span>
+                      <div key={s.id} className="flex items-center gap-3 p-3 bg-bg-subtle rounded-md">
+                        <div className={cn('flex flex-col items-center justify-center w-11 h-11 bg-bg-muted rounded-md shrink-0 gap-px', todayShift && 'bg-primary text-white')}>
+                          <span className={cn('text-[10px] font-semibold uppercase leading-none tracking-wider', todayShift ? 'text-inherit' : 'text-text-tertiary')}>{format(d, 'EEE')}</span>
+                          <span className={cn('text-base font-bold leading-none', todayShift ? 'text-inherit' : 'text-text-primary')}>{format(d, 'd')}</span>
                         </div>
-                        <div className={styles.shiftInfo}>
-                          <span className={styles.shiftDateLabel}>{format(d, 'EEE, MMM d')}</span>
-                          <span className={styles.shiftTime}>
+                        <div className="flex-1 flex flex-col gap-[3px]">
+                          <span className="text-sm font-semibold text-text-primary">{format(d, 'EEE, MMM d')}</span>
+                          <span className="flex items-center gap-1 text-xs text-text-secondary">
                             <Clock size={11} /> {s.startTime} – {s.endTime}
                           </span>
                         </div>
-                        {todayShift && <span className={styles.todayBadge}>Today</span>}
+                        {todayShift && <span className="inline-flex items-center py-1 px-2 bg-primary-subtle text-primary rounded-full text-xs font-semibold shrink-0">Today</span>}
                       </div>
                     );
                   })}
@@ -248,31 +251,31 @@ export function TeamMemberDashboard() {
             </div>
 
             {/* Recent Notifications */}
-            <div className={styles.card}>
-              <div className={styles.cardHeader}>
-                <span className={styles.cardTitle}>Recent Notifications</span>
-                <Link to="/notifications" className={styles.viewAll}>View all <ArrowRight size={12} /></Link>
+            <div className="bg-bg-elevated border border-border-default rounded-lg p-5 shadow-(--shadow-sm)">
+              <div className="flex items-center justify-between mb-4">
+                <span className="text-sm font-semibold text-text-primary">Recent Notifications</span>
+                <Link to="/notifications" className="inline-flex items-center gap-[3px] text-xs text-primary no-underline font-medium whitespace-nowrap hover:underline">View all <ArrowRight size={12} /></Link>
               </div>
               {recentNotifs.length === 0 ? (
-                <div className={styles.emptyState}>
-                  <Bell size={32} className={styles.emptyIcon} />
+                <div className="flex flex-col items-center gap-3 text-text-tertiary text-sm text-center pt-8 pb-4">
+                  <Bell size={32} className="text-border-strong" />
                   <p>No recent notifications.</p>
                 </div>
               ) : (
-                <div className={styles.notifList}>
+                <div className="flex flex-col gap-0">
                   {recentNotifs.map((n) => (
-                    <Link key={n.id} to="/notifications" className={styles.notifRow}>
-                      <div className={`${styles.notifIconCircle} ${notifIconClass(n.type)}`}>
+                    <Link key={n.id} to="/notifications" className="flex items-start gap-3 py-3 px-2 border-b border-b-border-subtle no-underline rounded-md transition-colors duration-100 ease-ui last:border-b-0 hover:bg-bg-subtle">
+                      <div className={cn('flex items-center justify-center w-8 h-8 rounded-full shrink-0 mt-0.5', notifIconClass(n.type))}>
                         {notifIcon(n.type)}
                       </div>
-                      <div className={styles.notifContent}>
-                        <span className={styles.notifTitle}>{n.title}</span>
-                        <span className={styles.notifMsg}>{n.message.slice(0, 60)}…</span>
-                        <span className={styles.notifTime}>
+                      <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                        <span className="text-sm font-semibold text-text-primary block">{n.title}</span>
+                        <span className="text-xs text-text-secondary block overflow-hidden text-ellipsis whitespace-nowrap">{n.message}</span>
+                        <span className="text-xs text-text-tertiary block">
                           {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}
                         </span>
                       </div>
-                      {!n.isRead && <span className={styles.unreadDot} aria-label="Unread" />}
+                      {!n.isRead && <span className="w-2 h-2 rounded-full bg-primary shrink-0 mt-2" aria-label="Unread" />}
                     </Link>
                   ))}
                 </div>
@@ -283,7 +286,7 @@ export function TeamMemberDashboard() {
         </div>
 
         {/* ── Quick action bar ── */}
-        <div className={styles.quickBar}>
+        <div className="flex items-center gap-3 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm) [@media(max-width:600px)]:flex-wrap">
           <Button onClick={() => navigate('/tickets/new')}>
             <Plus size={16} /> Create Ticket
           </Button>

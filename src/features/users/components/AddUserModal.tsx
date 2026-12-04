@@ -1,23 +1,21 @@
-import { useState, useEffect } from 'react';
+import { useUserStore } from '@/store/userStore';
+import { recordAudit } from '@/store/auditStore';
+import type { User } from '@/types/index';
 import type { ReactElement } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Modal } from '@/components/ui/index.js';
-import { Button } from '@/components/ui/index.js';
-import { Input } from '@/components/ui/index.js';
-import { Select } from '@/components/ui/index.js';
-import { useUIStore } from '@/store/uiStore.js';
-import { departmentsApi } from '@/api/departments.js';
-import { usersApi } from '@/api/users.js';
+import { Modal } from '../../../components/ui/index.js';
+import { Button } from '../../../components/ui/index.js';
+import { Input } from '../../../components/ui/index.js';
+import { Select } from '../../../components/ui/index.js';
+import { useToast } from '../../../hooks/useToast.js';
+import { DEPARTMENTS } from '../../../mocks/departments.js';
 import { createUserSchema } from '../schemas.js';
 import type { CreateUserFormData } from '../schemas.js';
-import type { Department } from '@/types/index.js';
-import styles from './AddUserModal.module.css';
 
 interface AddUserModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess?: () => void;
 }
 
 const roleOptions = [
@@ -27,16 +25,12 @@ const roleOptions = [
   { value: 'analyst', label: 'Insights Analyst — read-only reports & analytics' },
 ];
 
-export function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModalProps): ReactElement {
-  const addToast = useUIStore((s) => s.addToast);
-  const [departments, setDepartments] = useState<Department[]>([]);
+const COLORS = ['#4F6EF7', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#0ea5e9'];
 
-  useEffect(() => {
-    if (!isOpen) return;
-    void departmentsApi.list({ limit: 200 }).then((res) => setDepartments(res.data));
-  }, [isOpen]);
+const deptOptions = DEPARTMENTS.map((d) => ({ value: d.id, label: d.name }));
 
-  const deptOptions = departments.map((d) => ({ value: d.id, label: d.name }));
+export function AddUserModal({ isOpen, onClose }: AddUserModalProps): ReactElement {
+  const { toast } = useToast();
 
   const {
     register,
@@ -58,23 +52,32 @@ export function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModalProps):
     onClose();
   }
 
-  async function onSubmit(data: CreateUserFormData): Promise<void> {
-    try {
-      await usersApi.create({
-        name: data.name,
-        email: data.email,
-        role: data.role,
-        departmentId: isRootAdmin ? null : (data.departmentId || null),
-        temporaryPassword: crypto.randomUUID().slice(0, 12),
-      });
-      addToast({ type: 'success', message: 'User added' });
-      reset();
-      if (onSuccess) onSuccess();
-      onClose();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to create user';
-      addToast({ type: 'error', message });
+  function onSubmit(data: CreateUserFormData): void {
+    const users = useUserStore.getState().users;
+    if (users.some((u) => u.email.toLowerCase() === data.email.toLowerCase())) {
+      toast({ type: 'error', message: 'A user with this email already exists.' });
+      return;
     }
+    const parts = data.name.trim().split(/\s+/);
+    const user: User = {
+      id: `u-${Date.now().toString(36)}`,
+      name: data.name.trim(),
+      email: data.email,
+      role: data.role,
+      departmentId: isRootAdmin ? null : data.departmentId,
+      status: 'active',
+      avatarInitials: (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0].slice(0, 2)).toUpperCase(),
+      avatarColor: COLORS[users.length % COLORS.length],
+      joinDate: new Date().toISOString(),
+      lastLogin: null,
+      isOnline: false,
+      isFirstLogin: true,
+      notificationPrefs: { email: true, teams: false, whatsapp: false },
+    };
+    useUserStore.getState().addUser(user);
+    recordAudit({ action: 'create', entityType: 'user', entityId: user.id, body: { name: user.name, email: user.email, role: user.role } });
+    toast({ type: 'success', message: 'User added' });
+    handleClose();
   }
 
   const footer = (
@@ -90,7 +93,7 @@ export function AddUserModal({ isOpen, onClose, onSuccess }: AddUserModalProps):
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="Add User" size="md" footer={footer}>
-      <form id="add-user-form" onSubmit={handleSubmit(onSubmit)} className={styles.form} noValidate>
+      <form id="add-user-form" onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
         <Input
           label="Full Name"
           placeholder="e.g. Amaka Osei"

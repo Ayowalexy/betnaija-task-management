@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Button, Modal, Select } from '@/components/ui/index.js';
-import { useUIStore } from '@/store/uiStore.js';
-import { usersApi } from '@/api/users.js';
+import { useUIStore } from '@/store/uiStore';
+import { usersApi } from '@/services/users';
 import type { Department, User, UserRole } from '@/types/index.js';
 import { DEPARTMENTLESS_ROLES, ROLE_LABELS } from '@/lib/roles';
 
@@ -62,7 +62,7 @@ export function EditUserAccessModal({ user, departments, onClose, onSaved }: Pro
         </>
       }
     >
-      <div style={{ display: 'grid', gap: 'var(--space-4)' }}>
+      <div className="grid gap-4">
         <Select
           label="Role"
           options={(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => ({ value: r, label: ROLE_LABELS[r] }))}

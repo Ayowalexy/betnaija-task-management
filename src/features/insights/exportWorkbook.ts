@@ -1,4 +1,4 @@
-import type { InsightSection, InsightsData } from '@/api/insights';
+import type { InsightSection, InsightsData } from '@/services/insights';
 import { SECTION_META } from './constants';
 import { humanize } from './format';
 
@@ -53,9 +53,6 @@ function sheetsFor(data: InsightsData, sections: InsightSection[]): [string, Row
   if (has('heatmap') && data.heatmap) out.push(['Heatmap', data.heatmap.map((h) => ({ 'Day (0=Sun)': h.dow, Hour: h.hour, Tickets: h.count }))]);
   if (has('utilities') && data.utilities) {
     out.push(['Utilities', data.utilities.byUtility.map((u) => ({ Utility: u.utility, Requests: u.count, Approved: u.approved, Rejected: u.rejected, Pending: u.pending }))]);
-  }
-  if (has('payments') && data.payments) {
-    out.push(['Payments', data.payments.trend.map((p) => ({ Period: p.bucket, [`Completed (${data.payments!.currency})`]: p.amount, Payments: p.count }))]);
   }
   if (has('users') && data.users) {
     out.push(['Users', [

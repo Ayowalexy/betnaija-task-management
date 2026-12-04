@@ -1,188 +1,122 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import type { Channel as StreamChannel, LocalMessage } from 'stream-chat';
-import { Send, Bold, Italic, List, Code, Paperclip, Smile, Pencil, Trash2, ArrowDown, X } from 'lucide-react';
+import { cn } from '@/lib/cn';
+import { useState, useRef } from 'react';
+import { Send, Bold, Italic, List, Code, Paperclip, Smile, Reply, Pencil, Trash2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import type { Comment } from '@/types/index';
-import { Avatar } from '@/components/ui/index';
-import { Button } from '@/components/ui/index';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { useAuthStore } from '@/store/authStore';
-import { useToast } from '@/hooks/useToast';
-import { ticketsApi } from '@/api/tickets';
-import { filesApi } from '@/api/files';
-import { getStreamClient } from '@/lib/streamChat';
-import { renderMarkdown } from '@/lib/renderMarkdown';
-import styles from './CommentThread.module.css';
+import type { Comment } from '../../../types/index';
+import { Avatar } from '../../../components/ui/index';
+import { Button } from '../../../components/ui/index';
+import { ConfirmDialog } from '../../../components/shared/ConfirmDialog';
+import { useTicketStore } from '../../../store/ticketStore';
+import { useAuthStore } from '../../../store/authStore';
+import { getUserById } from '../../../mocks/users';
+import { USERS } from '../../../mocks/users';
 
-// Stream's reaction.type only allows alphanumeric/underscore/dash/dot — raw emoji glyphs
-// are rejected with a 400. Map each picker emoji to a safe type and back for display.
-const REACTION_EMOJI_TO_TYPE: Record<string, string> = {
-  '👍': 'thumbs_up',
-  '❤️': 'heart',
-  '😂': 'laugh',
-  '🎉': 'party',
-};
-const REACTION_TYPE_TO_EMOJI: Record<string, string> = Object.fromEntries(
-  Object.entries(REACTION_EMOJI_TO_TYPE).map(([emoji, type]) => [type, emoji]),
-);
-const REACTIONS = Object.keys(REACTION_EMOJI_TO_TYPE);
-const DEFAULT_AVATAR_COLOR = '#4F6EF7';
-const NEAR_BOTTOM_THRESHOLD_PX = 80;
+const REACTIONS = ['👍', '❤️', '😂', '🎉'];
 
 // ── ActivityEntry ─────────────────────────────────────────────────────────────
-// System activity (status changes, assignment, etc.) stays in our own DB — tickets don't have
-// a separate activity-log table like utility-requests, this IS it (Comment.isActivityEntry).
-// Only the live conversation itself moves to Stream.
 
 function ActivityEntry({ comment }: { comment: Comment }) {
   return (
-    <div className={styles.activity}>
-      <span className={styles.activityPill}>{comment.activityText}</span>
-      <span className={styles.activityTime}>
+    <div className="flex flex-col items-center gap-1">
+      <span className="text-xs text-text-secondary bg-bg-subtle border border-border-default rounded-full py-1 px-3 text-center">{comment.activityText}</span>
+      <span className="text-xs text-text-disabled">
         {formatDistanceToNow(new Date(comment.createdAt), { addSuffix: true })}
       </span>
     </div>
   );
 }
 
-// ── ThreadMessage mapping ───────────────────────────────────────────────────
-
-interface ThreadMessage {
-  id: string;
-  authorId: string;
-  authorName: string;
-  authorInitials: string;
-  authorColor: string;
-  content: string;
-  createdAt: string;
-  isEdited: boolean;
-  attachments: { id: string; name: string; url: string }[];
-  reactions: { emoji: string; count: number; reactedByMe: boolean }[];
-}
-
-function mapMessage(m: LocalMessage): ThreadMessage {
-  const user = m.user as (LocalMessage['user'] & { avatarColor?: string }) | undefined;
-  const authorName = user?.name ?? `User ${(user?.id ?? '').slice(0, 6)}`;
-  const authorColor = user?.avatarColor ?? DEFAULT_AVATAR_COLOR;
-  const ownTypes = new Set((m.own_reactions ?? []).map((r) => r.type));
-  const reactionCounts = m.reaction_counts ?? {};
-  const createdAt = m.created_at instanceof Date ? m.created_at.toISOString() : (m.created_at ?? new Date().toISOString());
-  const updatedAt = m.updated_at instanceof Date ? m.updated_at.toISOString() : m.updated_at;
-
-  return {
-    id: m.id,
-    authorId: user?.id ?? '',
-    authorName,
-    authorInitials: authorName.slice(0, 2).toUpperCase(),
-    authorColor,
-    content: m.text ?? '',
-    createdAt,
-    isEdited: !!updatedAt && updatedAt !== createdAt,
-    attachments: (m.attachments ?? [])
-      .filter((a) => a.asset_url)
-      .map((a) => ({ id: a.asset_url!, name: a.title ?? 'Attachment', url: a.asset_url! })),
-    reactions: Object.entries(reactionCounts).map(([type, count]) => ({
-      emoji: REACTION_TYPE_TO_EMOJI[type] ?? type,
-      count: count ?? 0,
-      reactedByMe: ownTypes.has(type),
-    })),
-  };
-}
-
 // ── CommentItem ───────────────────────────────────────────────────────────────
 
 interface CommentItemProps {
-  comment: ThreadMessage;
+  comment: Comment;
   currentUserId: string | null;
-  onEdit: (id: string, content: string) => Promise<void>;
-  onDelete: (id: string) => Promise<void>;
-  onReact: (id: string, emoji: string) => Promise<void>;
-}
-
-interface EditState {
-  active: boolean;
-  content: string;
+  onEdit: (id: string, content: string) => void;
+  onDelete: (id: string) => void;
+  onReact: (id: string, emoji: string) => void;
 }
 
 function CommentItem({ comment, currentUserId, onEdit, onDelete, onReact }: CommentItemProps) {
+  const author = getUserById(comment.authorId);
   const [showReactions, setShowReactions] = useState(false);
-  const [edit, setEdit] = useState<EditState>({ active: false, content: comment.content });
+  const [editing, setEditing] = useState(false);
+  const [editContent, setEditContent] = useState(comment.content);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const isOwn = currentUserId === comment.authorId;
 
-  async function submitEdit() {
-    if (edit.content.trim()) {
-      await onEdit(comment.id, edit.content);
-      setEdit((s) => ({ ...s, active: false }));
+  function submitEdit() {
+    if (editContent.trim()) {
+      onEdit(comment.id, editContent);
+      setEditing(false);
     }
   }
 
+  if (!author) return null;
+
   return (
-    <div className={styles.comment}>
-      <Avatar initials={comment.authorInitials} color={comment.authorColor} size="sm" name={comment.authorName} />
-      <div className={styles.commentBody}>
-        <div className={styles.commentHeader}>
-          <span className={styles.commentAuthor}>{comment.authorName}</span>
-          <span className={styles.commentTime}>
+    <div className="group/comment flex gap-3 items-start">
+      <Avatar initials={author.avatarInitials} color={author.avatarColor} size="sm" name={author.name} />
+      <div className="flex-1 min-w-0">
+        <div className="flex items-baseline gap-2 mb-1">
+          <span className="text-sm font-semibold text-text-primary">{author.name}</span>
+          <span className="text-xs text-text-tertiary">
             {formatDistanceToNow(new Date(comment.createdAt), { addSuffix: true })}
-            {comment.isEdited && <span className={styles.editedTag}> (edited)</span>}
+            {comment.isEdited && <span className="text-text-disabled italic"> (edited)</span>}
           </span>
         </div>
-        {edit.active ? (
-          <div className={styles.editBox}>
+        {editing ? (
+          <div className="flex flex-col gap-2">
             <textarea
-              className={styles.editTextarea}
-              value={edit.content}
-              onChange={(e) => setEdit((s) => ({ ...s, content: e.target.value }))}
+              className="w-full py-2 px-3 border border-border-focus rounded-md text-sm font-[inherit] resize-y bg-bg-elevated text-text-primary outline-none shadow-(--shadow-focus)"
+              value={editContent}
+              onChange={(e) => setEditContent(e.target.value)}
               rows={3}
               autoFocus
             />
-            <div className={styles.editActions}>
+            <div className="flex gap-2">
               <Button size="sm" onClick={submitEdit}>Save</Button>
-              <Button size="sm" variant="ghost" onClick={() => setEdit({ active: false, content: comment.content })}>Cancel</Button>
+              <Button size="sm" variant="ghost" onClick={() => { setEditing(false); setEditContent(comment.content); }}>Cancel</Button>
             </div>
           </div>
         ) : (
-          <p className={styles.commentContent}>{renderMarkdown(comment.content)}</p>
+          <p className="text-sm text-text-secondary leading-relaxed m-0 whitespace-pre-wrap [word-break:break-word]">{comment.content}</p>
         )}
         {comment.attachments.length > 0 && (
-          <div className={styles.attachments}>
+          <div className="flex flex-wrap gap-2 mt-2">
             {comment.attachments.map((a) => (
-              <a key={a.id} href={a.url} target="_blank" rel="noreferrer" className={styles.attachChip}>
+              <span key={a.id} className="inline-flex items-center gap-1 text-xs text-primary bg-primary-subtle rounded-sm py-0.5 px-2">
                 <Paperclip size={11} aria-hidden="true" />{a.name}
-              </a>
+              </span>
             ))}
           </div>
         )}
         {comment.reactions.length > 0 && (
-          <div className={styles.reactions}>
+          <div className="flex flex-wrap gap-1 mt-2">
             {comment.reactions.map((r) => (
-              <button
-                key={r.emoji}
-                type="button"
-                className={`${styles.reactionBtn} ${r.reactedByMe ? styles.reactionBtnActive : ''}`}
-                onClick={() => onReact(comment.id, r.emoji)}
-              >
-                {r.emoji} {r.count}
+              <button key={r.emoji} type="button" className="inline-flex items-center gap-1 text-xs bg-bg-subtle border border-border-default rounded-full py-0.5 px-2 cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-muted" onClick={() => onReact(comment.id, r.emoji)}>
+                {r.emoji} {r.userIds.length}
               </button>
             ))}
           </div>
         )}
-        <div className={styles.commentActions}>
-          <button type="button" className={styles.actionBtn} onClick={() => setShowReactions((v) => !v)} aria-label="React">
+        <div className="flex items-center gap-1 opacity-0 transition-opacity duration-100 ease-ui relative group-hover/comment:opacity-100 mt-2">
+          <button type="button" className="inline-flex items-center justify-center w-6 h-6 border-0 bg-transparent text-text-tertiary rounded-sm cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" aria-label="Reply">
+            <Reply size={12} />
+          </button>
+          <button type="button" className="inline-flex items-center justify-center w-6 h-6 border-0 bg-transparent text-text-tertiary rounded-sm cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" onClick={() => setShowReactions((v) => !v)} aria-label="React">
             <Smile size={12} />
           </button>
           {showReactions && (
-            <div className={styles.reactionPicker}>
+            <div className="flex gap-1 bg-bg-elevated border border-border-default rounded-md p-1 shadow-(--shadow-sm) absolute top-7 left-0 z-(--z-popover)">
               {REACTIONS.map((e) => (
-                <button key={e} type="button" className={styles.emojiBtn} onClick={() => { onReact(comment.id, e); setShowReactions(false); }}>{e}</button>
+                <button key={e} type="button" className="text-[16px] border-0 bg-transparent cursor-pointer p-1 rounded-sm transition-colors duration-100 ease-ui hover:bg-bg-subtle" onClick={() => { onReact(comment.id, e); setShowReactions(false); }}>{e}</button>
               ))}
             </div>
           )}
           {isOwn && (
             <>
-              <button type="button" className={styles.actionBtn} onClick={() => setEdit((s) => ({ ...s, active: true }))} aria-label="Edit"><Pencil size={12} /></button>
-              <button type="button" className={`${styles.actionBtn} ${styles.danger}`} onClick={() => setConfirmDelete(true)} aria-label="Delete"><Trash2 size={12} /></button>
+              <button type="button" className="inline-flex items-center justify-center w-6 h-6 border-0 bg-transparent text-text-tertiary rounded-sm cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" onClick={() => setEditing(true)} aria-label="Edit"><Pencil size={12} /></button>
+              <button type="button" className={cn('inline-flex items-center justify-center w-6 h-6 border-0 bg-transparent text-text-tertiary rounded-sm cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary', 'hover:bg-error-bg hover:text-error')} onClick={() => setConfirmDelete(true)} aria-label="Delete"><Trash2 size={12} /></button>
             </>
           )}
         </div>
@@ -252,42 +186,36 @@ function CommentInput({ onSubmit, onTyping }: CommentInputProps) {
   }
 
   return (
-    <div className={styles.inputArea}>
-      <div className={styles.toolbar}>
-        <button type="button" className={styles.toolBtn} onClick={() => insertFormat('**', '**')} title="Bold"><Bold size={13} /></button>
-        <button type="button" className={styles.toolBtn} onClick={() => insertFormat('_', '_')} title="Italic"><Italic size={13} /></button>
-        <button type="button" className={styles.toolBtn} onClick={() => insertFormat('- ', '')} title="List"><List size={13} /></button>
-        <button type="button" className={styles.toolBtn} onClick={() => insertFormat('`', '`')} title="Code"><Code size={13} /></button>
-        <button type="button" className={styles.toolBtn} onClick={() => fileInputRef.current?.click()} title="Attach file">
-          <Paperclip size={13} />
-        </button>
-        <input ref={fileInputRef} type="file" multiple hidden onChange={handleFilePick} />
+    <div className="border-t border-t-border-default flex flex-col gap-2 pt-4">
+      <div className="flex gap-1">
+        <button type="button" className="inline-flex items-center justify-center w-7 h-7 border border-border-default bg-bg-elevated rounded-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" onClick={() => insertFormat('**', '**')} title="Bold"><Bold size={13} /></button>
+        <button type="button" className="inline-flex items-center justify-center w-7 h-7 border border-border-default bg-bg-elevated rounded-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" onClick={() => insertFormat('_', '_')} title="Italic"><Italic size={13} /></button>
+        <button type="button" className="inline-flex items-center justify-center w-7 h-7 border border-border-default bg-bg-elevated rounded-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" onClick={() => insertFormat('- ', '')} title="List"><List size={13} /></button>
+        <button type="button" className="inline-flex items-center justify-center w-7 h-7 border border-border-default bg-bg-elevated rounded-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui hover:bg-bg-subtle hover:text-text-primary" onClick={() => insertFormat('`', '`')} title="Code"><Code size={13} /></button>
       </div>
-      {composer.files.length > 0 && (
-        <div className={styles.stagedFiles}>
-          {composer.files.map((f, i) => (
-            <span key={`${f.name}-${i}`} className={styles.stagedFileChip}>
-              {f.name}
-              <button type="button" onClick={() => setComposer((c) => ({ ...c, files: c.files.filter((_, idx) => idx !== i) }))} aria-label={`Remove ${f.name}`}>
-                <X size={11} />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-      <div className={styles.inputRow}>
-        <div className={styles.textareaWrap}>
+      <div className="flex gap-3 items-end">
+        <div className="flex-1 relative">
           <textarea
             ref={textareaRef}
-            className={styles.commentTextarea}
+            className="w-full p-3 border border-border-default rounded-md text-sm font-[inherit] resize-y bg-bg-elevated text-text-primary transition-colors duration-100 ease-ui box-border focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
             placeholder="Write a comment… (Ctrl+Enter to send)"
-            value={composer.content}
-            onChange={(e) => { setComposer((c) => ({ ...c, content: e.target.value })); onTyping(); }}
+            value={content}
+            onChange={handleChange}
             onKeyDown={handleKeyDown}
             rows={3}
           />
+          {mentionUsers.length > 0 && (
+            <div className="absolute bottom-[calc(100%_+_var(--space-1))] left-0 right-0 bg-bg-elevated border border-border-default rounded-md shadow-(--shadow-md) p-1 z-(--z-dropdown)">
+              {mentionUsers.map((u) => (
+                <button key={u.id} type="button" className="flex items-center gap-2 py-2 px-3 border-0 bg-transparent rounded-sm text-sm text-text-primary cursor-pointer w-full text-left transition-colors duration-100 ease-ui hover:bg-bg-subtle" onClick={() => insertMention(u.name)}>
+                  <Avatar initials={u.avatarInitials} color={u.avatarColor} size="xs" name={u.name} />
+                  {u.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        <Button onClick={handleSubmit} disabled={!composer.content.trim() || composer.sending} loading={composer.sending} leftIcon={<Send size={14} />}>Send</Button>
+        <Button onClick={handleSubmit} disabled={!content.trim()} leftIcon={<Send size={14} />}>Send</Button>
       </div>
     </div>
   );
@@ -297,209 +225,92 @@ function CommentInput({ onSubmit, onTyping }: CommentInputProps) {
 
 interface CommentThreadProps {
   ticketId: string;
-  comments: Comment[]; // used only for the system activity feed (isActivityEntry) now
+  comments: Comment[];
 }
 
 export function CommentThread({ ticketId, comments }: CommentThreadProps) {
   const currentUser = useAuthStore((s) => s.currentUser);
-  const { toast } = useToast();
-  const [channel, setChannel] = useState<StreamChannel | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [tick, setTick] = useState(0);
-  const bump = useCallback(() => setTick((n) => n + 1), []);
+  const addComment = useTicketStore((s) => s.addComment);
+  const updateTicket = useTicketStore((s) => s.updateTicket);
+  const tickets = useTicketStore((s) => s.tickets);
+  const ticket = tickets.find((t) => t.id === ticketId);
 
-  const listRef = useRef<HTMLDivElement>(null);
-  const [isNearBottom, setIsNearBottom] = useState(true);
-  const [showNewMessagePill, setShowNewMessagePill] = useState(false);
-  const prevCountRef = useRef(0);
+  function handleSubmit(content: string) {
+    if (!currentUser) return;
+    const comment: Comment = {
+      id: `c-${ticketId}-${Date.now()}`,
+      ticketId,
+      authorId: currentUser.id,
+      content,
+      createdAt: new Date().toISOString(),
+      updatedAt: null,
+      isEdited: false,
+      replyToId: null,
+      reactions: [],
+      attachments: [],
+      isActivityEntry: false,
+      activityText: null,
+    };
+    addComment(ticketId, comment);
+  }
 
-  const activityEntries = useMemo(() => comments.filter((c) => c.isActivityEntry), [comments]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    ticketsApi.getChatAccess(ticketId)
-      .then(({ channelId }) => {
-        if (cancelled) return;
-        const ch = getStreamClient().channel('team', channelId);
-        return ch.watch().then(() => {
-          if (cancelled) return;
-          setChannel(ch);
-          setLoading(false);
-        });
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setLoading(false);
-          toast({ type: 'error', message: 'Failed to load conversation.' });
-        }
-      });
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ticketId]);
-
-  useEffect(() => {
-    if (!channel) return;
-    const events = [
-      'message.new', 'message.updated', 'message.deleted',
-      'reaction.new', 'reaction.deleted', 'reaction.updated',
-      'typing.start', 'typing.stop',
-    ] as const;
-    events.forEach((e) => channel.on(e, bump));
-    return () => { events.forEach((e) => channel.off(e, bump)); };
-  }, [channel, bump]);
-
-  const messages = useMemo(
-    () => (channel?.state.messages ?? []).map(mapMessage),
-    // tick forces recomputation when the channel's internal state mutates in place.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [channel, tick],
-  );
-
-  // Activity entries (DB) and live messages (Stream) are two different data sources, but the
-  // thread should read as one continuous conversation with a single scrollbar — not two stacked
-  // panes with independent scrolling — so merge them chronologically into one feed.
-  type FeedItem =
-    | { kind: 'activity'; id: string; createdAt: string; comment: Comment }
-    | { kind: 'message'; id: string; createdAt: string; message: ThreadMessage };
-
-  const feedItems = useMemo<FeedItem[]>(() => {
-    const activityItems: FeedItem[] = activityEntries.map((c) => ({ kind: 'activity', id: c.id, createdAt: c.createdAt, comment: c }));
-    const messageItems: FeedItem[] = messages.map((m) => ({ kind: 'message', id: m.id, createdAt: m.createdAt, message: m }));
-    return [...activityItems, ...messageItems].sort(
-      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+  function handleEdit(commentId: string, content: string) {
+    if (!ticket) return;
+    const updated = ticket.comments.map((c) =>
+      c.id === commentId ? { ...c, content, isEdited: true, updatedAt: new Date().toISOString() } : c
     );
-  }, [activityEntries, messages]);
-
-  const typingNames = useMemo(() => {
-    if (!channel) return [];
-    return Object.values(channel.state.typing ?? {})
-      .map((e) => e.user)
-      .filter((u): u is NonNullable<typeof u> => !!u && u.id !== currentUser?.id)
-      .map((u) => (u.name as string | undefined) ?? 'Someone');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [channel, tick, currentUser?.id]);
-
-  // Auto-scroll on new items only if already near the bottom; otherwise surface a pill.
-  useEffect(() => {
-    const grew = feedItems.length > prevCountRef.current;
-    prevCountRef.current = feedItems.length;
-    if (!grew) return;
-    if (isNearBottom) {
-      requestAnimationFrame(() => {
-        listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-      });
-    } else {
-      setShowNewMessagePill(true);
-    }
-  }, [feedItems.length, isNearBottom]);
-
-  function handleScroll() {
-    const el = listRef.current;
-    if (!el) return;
-    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_THRESHOLD_PX;
-    setIsNearBottom(nearBottom);
-    if (nearBottom) setShowNewMessagePill(false);
+    updateTicket(ticketId, { comments: updated });
   }
 
-  function scrollToBottom() {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
-    setShowNewMessagePill(false);
+  function handleDelete(commentId: string) {
+    if (!ticket) return;
+    updateTicket(ticketId, { comments: ticket.comments.filter((c) => c.id !== commentId) });
   }
 
-  const handleTyping = useCallback(() => {
-    void channel?.keystroke();
-  }, [channel]);
-
-  async function uploadFiles(files: File[]) {
-    const uploaded = await Promise.all(files.map((f) => filesApi.upload(f, 'comment', { ticketId })));
-    return uploaded.map((a) => ({ type: 'file', asset_url: a.url, title: a.name }));
-  }
-
-  async function handleSubmit(content: string, files: File[]) {
-    if (!channel) return;
-    try {
-      const attachments = files.length ? await uploadFiles(files) : undefined;
-      await channel.sendMessage({ text: content, attachments });
-      void channel.stopTyping();
-      void ticketsApi.logChatEvent(ticketId, 'Commented in chat').catch(() => {});
-    } catch {
-      toast({ type: 'error', message: 'Failed to post comment.' });
-    }
-  }
-
-  async function handleEdit(commentId: string, content: string) {
-    try {
-      await getStreamClient().updateMessage({ id: commentId, text: content });
-      void ticketsApi.logChatEvent(ticketId, 'Edited a comment in chat').catch(() => {});
-    } catch {
-      toast({ type: 'error', message: 'Failed to update comment.' });
-    }
-  }
-
-  async function handleDelete(commentId: string) {
-    try {
-      await getStreamClient().deleteMessage(commentId);
-      void ticketsApi.logChatEvent(ticketId, 'Deleted a comment in chat').catch(() => {});
-    } catch {
-      toast({ type: 'error', message: 'Failed to delete comment.' });
-    }
-  }
-
-  async function handleReact(commentId: string, emoji: string) {
-    if (!channel) return;
-    const type = REACTION_EMOJI_TO_TYPE[emoji] ?? emoji;
-    const message = channel.state.messages.find((m) => m.id === commentId);
-    const alreadyReacted = (message?.own_reactions ?? []).some((r) => r.type === type);
-    try {
-      if (alreadyReacted) {
-        await channel.deleteReaction(commentId, type);
+  function handleReact(commentId: string, emoji: string) {
+    if (!ticket || !currentUser) return;
+    const updated = ticket.comments.map((c) => {
+      if (c.id !== commentId) return c;
+      const existing = c.reactions.find((r) => r.emoji === emoji);
+      let reactions;
+      if (existing) {
+        const hasReacted = existing.userIds.includes(currentUser.id);
+        reactions = c.reactions.map((r) =>
+          r.emoji === emoji
+            ? { ...r, userIds: hasReacted ? r.userIds.filter((id) => id !== currentUser.id) : [...r.userIds, currentUser.id] }
+            : r
+        ).filter((r) => r.userIds.length > 0);
       } else {
-        await channel.sendReaction(commentId, { type });
+        reactions = [...c.reactions, { emoji, userIds: [currentUser.id] }];
       }
-    } catch {
-      toast({ type: 'error', message: 'Failed to toggle reaction.' });
-    }
+      return { ...c, reactions };
+    });
+    updateTicket(ticketId, { comments: updated });
   }
 
   return (
-    <div className={styles.thread}>
-      <h3 className={styles.threadTitle}>Conversation</h3>
-
-      <div className={styles.commentListWrap}>
-        <div className={styles.commentList} ref={listRef} onScroll={handleScroll}>
-          {loading && <p className={styles.empty}>Loading conversation…</p>}
-          {!loading && feedItems.length === 0 && (
-            <p className={styles.empty}>No comments yet. Be the first to respond.</p>
-          )}
-          {feedItems.map((item) =>
-            item.kind === 'activity' ? (
-              <ActivityEntry key={item.id} comment={item.comment} />
-            ) : (
-              <CommentItem
-                key={item.id}
-                comment={item.message}
-                currentUserId={currentUser?.id ?? null}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-                onReact={handleReact}
-              />
-            ),
-          )}
-        </div>
-        {showNewMessagePill && (
-          <button type="button" className={styles.newMessagePill} onClick={scrollToBottom}>
-            <ArrowDown size={12} /> New messages
-          </button>
+    <div className="flex flex-col h-full gap-4">
+      <h3 className="text-base font-semibold text-text-primary m-0 border-b border-b-border-default pb-3">Conversation</h3>
+      <div className="flex flex-col gap-4 flex-1 overflow-y-auto min-h-0">
+        {comments.length === 0 && (
+          <p className="text-sm text-text-tertiary text-center py-8 px-0">No comments yet. Be the first to respond.</p>
+        )}
+        {comments.map((c) =>
+          c.isActivityEntry ? (
+            <ActivityEntry key={c.id} comment={c} />
+          ) : (
+            <CommentItem
+              key={c.id}
+              comment={c}
+              currentUserId={currentUser?.id ?? null}
+              onEdit={handleEdit}
+              onDelete={handleDelete}
+              onReact={handleReact}
+            />
+          )
         )}
       </div>
-
-      {typingNames.length > 0 && (
-        <p className={styles.typingIndicator}>
-          {typingNames.join(', ')} {typingNames.length === 1 ? 'is' : 'are'} typing…
-        </p>
-      )}
-      <CommentInput onSubmit={handleSubmit} onTyping={handleTyping} />
+      <CommentInput onSubmit={handleSubmit} />
     </div>
   );
 }

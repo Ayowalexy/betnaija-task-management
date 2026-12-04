@@ -11,3 +11,5 @@ export { Tabs } from './Tabs.js';
 export { Modal } from './Modal.js';
 export { ToastItem, ToastContainer } from './Toast.js';
 export { FileUpload } from './FileUpload.js';
+export { Switch } from './Switch.js';
+export { Pagination } from './Pagination.js';

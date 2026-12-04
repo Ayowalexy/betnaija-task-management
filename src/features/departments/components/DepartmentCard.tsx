@@ -1,15 +1,12 @@
+import { cn } from '@/lib/cn';
 import type { ReactElement } from 'react';
-import type { Department } from '@/types/index.js';
-import { Avatar } from '@/components/ui/index.js';
+import type { Department } from '@/types/index';
+import { Avatar } from '@/components/ui/index';
 import { Building2, Users, Ticket } from 'lucide-react';
-import styles from './DepartmentCard.module.css';
 
 interface DepartmentCardProps {
   department: Department;
   onClick: (id: string) => void;
-  headName?: string;
-  headInitials?: string;
-  headColor?: string;
 }
 
 function formatSlaTime(ms: number): string {
@@ -20,75 +17,76 @@ function formatSlaTime(ms: number): string {
   return `${hours}h`;
 }
 
-export function DepartmentCard({ department, onClick, headName, headInitials, headColor }: DepartmentCardProps): ReactElement {
+export function DepartmentCard({ department, onClick }: DepartmentCardProps): ReactElement {
   const isRoster = department.routing === 'roster_based';
   const routingLabel = isRoster ? 'Roster-Based' : 'All-Notify';
-  const iconClass = isRoster ? styles.roster : styles.allNotify;
-  const badgeClass = isRoster ? styles.roster : styles.allNotify;
-  // The head is already included in memberIds (backend adds them as a member on assignment).
+  const iconClass = isRoster ? 'bg-[#f5f3ff] text-[#7c3aed]' : 'bg-[#eff6ff] text-[#2563eb]';
+  const badgeClass = isRoster ? 'bg-[#f5f3ff] text-[#7c3aed]' : 'bg-[#eff6ff] text-[#2563eb]';
+  // The head is already included in memberIds (the backend adds them as a member on assignment).
   const totalMembers = department.memberIds.length;
+  const headName = department.headName ?? null;
 
   return (
     <button
       type="button"
-      className={styles.card}
+      className="flex flex-col bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm) cursor-pointer text-left w-full p-0 overflow-hidden transition-[box-shadow,border-color,transform,translate,scale,rotate] duration-150 ease-ui hover:shadow-(--shadow-md) hover:border-border-strong hover:scale-101 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
       onClick={() => onClick(department.id)}
       aria-label={`Open ${department.name} department`}
     >
       {/* Top section */}
-      <div className={styles.top}>
-        <div className={styles.iconRow}>
-          <div className={`${styles.iconWrap} ${iconClass}`}>
+      <div className="flex flex-col gap-3 pt-5 pb-4 px-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className={cn('w-11 h-11 rounded-md flex items-center justify-center shrink-0', iconClass)}>
             <Building2 size={22} />
           </div>
         </div>
 
-        <div className={styles.nameBlock}>
-          <h3 className={styles.name}>{department.name}</h3>
-          <p className={styles.description}>{department.description}</p>
+        <div className="flex flex-col gap-1 flex-1 min-w-0">
+          <h3 className="text-lg font-bold text-text-primary m-0 leading-tight tracking-tight whitespace-nowrap overflow-hidden text-ellipsis">{department.name}</h3>
+          <p className="text-sm text-text-tertiary m-0 leading-relaxed overflow-hidden line-clamp-2">{department.description}</p>
         </div>
       </div>
 
       {/* Stats row */}
-      <div className={styles.stats}>
-        <span className={styles.statItem}>
+      <div className="flex items-center gap-4 py-3 px-5 bg-bg-subtle border-t border-t-border-default border-b border-b-border-default">
+        <span className="flex items-center gap-1 text-xs text-text-secondary font-medium [&_svg]:text-text-tertiary [&_svg]:shrink-0">
           <Users size={13} />
           {totalMembers} {totalMembers === 1 ? 'member' : 'members'}
         </span>
-        <span className={styles.statDivider} aria-hidden="true" />
-        <span className={styles.statItem}>
+        <span className="w-px h-3.5 bg-border-default shrink-0" aria-hidden="true" />
+        <span className="flex items-center gap-1 text-xs text-text-secondary font-medium [&_svg]:text-text-tertiary [&_svg]:shrink-0">
           <Ticket size={13} />
           {department.activeTicketCount} tickets
         </span>
-        <span className={styles.statDivider} aria-hidden="true" />
-        <span className={`${styles.routingBadge} ${badgeClass}`}>
+        <span className="w-px h-3.5 bg-border-default shrink-0" aria-hidden="true" />
+        <span className={cn('inline-flex items-center gap-1 py-0.5 px-2 rounded-full text-xs font-semibold whitespace-nowrap', badgeClass)}>
           {routingLabel}
         </span>
       </div>
 
       {/* Bottom section */}
-      <div className={styles.bottom}>
+      <div className="flex flex-col gap-3 pt-4 pb-5 px-5">
         {headName && (
-          <div className={styles.headRow}>
-            <span className={styles.headLabel}>Head</span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider mr-auto">Head</span>
             <Avatar
-              initials={headInitials ?? headName.slice(0, 2).toUpperCase()}
-              color={headColor ?? '#4F6EF7'}
+              initials={headName.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase()}
+              color="#4F6EF7"
               size="xs"
               name={headName}
             />
-            <span className={styles.headName}>{headName}</span>
+            <span className="text-sm font-medium text-text-primary">{headName}</span>
           </div>
         )}
 
-        <div className={styles.slaRow}>
-          <div className={styles.slaItem}>
-            <span className={styles.slaLabel}>Response SLA</span>
-            <span className={styles.slaValue}>{formatSlaTime(department.sla.responseTimeMs)}</span>
+        <div className="grid grid-cols-[1fr_1fr] gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs text-text-tertiary uppercase tracking-wide font-medium">Response SLA</span>
+            <span className="text-sm font-semibold text-text-primary">{formatSlaTime(department.sla.responseTimeMs)}</span>
           </div>
-          <div className={styles.slaItem}>
-            <span className={styles.slaLabel}>Resolution SLA</span>
-            <span className={styles.slaValue}>{formatSlaTime(department.sla.resolutionTimeMs)}</span>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs text-text-tertiary uppercase tracking-wide font-medium">Resolution SLA</span>
+            <span className="text-sm font-semibold text-text-primary">{formatSlaTime(department.sla.resolutionTimeMs)}</span>
           </div>
         </div>
       </div>

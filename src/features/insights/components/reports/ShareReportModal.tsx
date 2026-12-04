@@ -1,3 +1,4 @@
+import { cn } from '@/lib/cn';
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { formatDistanceToNow, format } from 'date-fns';
@@ -5,9 +6,8 @@ import { Copy, Link2, Ban } from 'lucide-react';
 import { Badge, Button, Input, Modal, Select } from '@/components/ui/index';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useToast } from '@/hooks/useToast';
-import { reportsApi, shareUrl } from '@/api/reports';
-import type { ReportShare, SavedReport } from '@/api/reports';
-import styles from './Reports.module.css';
+import { reportsApi, shareUrl } from '@/services/reports';
+import type { ReportShare, SavedReport } from '@/services/reports';
 
 const EXPIRY_OPTIONS = [
   { value: '1h', label: '1 hour' },
@@ -122,40 +122,40 @@ export function ShareReportModal({ report, onClose, onChanged }: Props): ReactEl
   return (
     <>
       <Modal isOpen={!!report && !revokeTarget} onClose={onClose} title={`Share “${report?.name ?? ''}”`} size="lg">
-        <p className={styles.groupHint}>
+        <p className="text-xs text-text-secondary mb-3">
           Anyone with the link can view this report without signing in — read-only, showing live data for the report’s filters, until the link expires or you revoke it.
         </p>
-        <div className={styles.shareForm}>
+        <div className="grid grid-cols-[1fr_180px] gap-3 items-end [@media(max-width:640px)]:grid-cols-[1fr]">
           <Input label="Who is it for? (optional)" placeholder="e.g. Board pack — Q3" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={200} />
           <Select label="Link expires after" options={EXPIRY_OPTIONS} value={expiry} onChange={(e) => setExpiry(e.target.value)} />
           {expiry === 'custom' && (
-            <div className={styles.shareFormFull} style={{ justifyContent: 'flex-start' }}>
+            <div className="col-span-full flex justify-end gap-2 justify-start">
               <Input type="datetime-local" label="Expires at" value={customExpiry} min={toLocalInput(new Date())} onChange={(e) => setCustomExpiry(e.target.value)} />
             </div>
           )}
-          <div className={styles.shareFormFull}>
+          <div className="col-span-full flex justify-end gap-2">
             <Button leftIcon={<Link2 size={14} />} onClick={handleCreate} loading={creating}>Create link</Button>
           </div>
         </div>
 
         {created && (
-          <div className={styles.newLink} role="status">
-            <p className={styles.newLinkTitle}>Link created and copied</p>
-            <div className={styles.shareUrl}>
+          <div className="p-3 rounded-md bg-success-bg border border-success-border mt-4" role="status">
+            <p className="text-sm font-semibold text-success-text mb-2">Link created and copied</p>
+            <div className="col-span-full flex gap-2 [&_input]:flex-1 [&_input]:min-w-0 [&_input]:h-8 [&_input]:py-0 [&_input]:px-2 [&_input]:font-mono [&_input]:text-xs [&_input]:border [&_input]:border-border-default [&_input]:rounded-sm [&_input]:bg-bg-subtle [&_input]:text-text-primary">
               <input readOnly value={shareUrl(created.token)} onFocus={(e) => e.currentTarget.select()} aria-label="Share link" />
               <Button size="sm" variant="secondary" leftIcon={<Copy size={13} />} onClick={() => copy(created.token)}>Copy</Button>
             </div>
           </div>
         )}
 
-        <h4 className={styles.sectionTitle}>Links ({shares.length})</h4>
-        <div className={styles.shareList}>
-          {!shares.length && <p className={styles.groupHint}>No links yet.</p>}
+        <h4 className="text-sm font-semibold text-text-primary mt-5">Links ({shares.length})</h4>
+        <div className="flex flex-col gap-2 mt-5">
+          {!shares.length && <p className="text-xs text-text-secondary mb-3">No links yet.</p>}
           {shares.map((s) => (
-            <div key={s.id} className={`${styles.shareItem} ${s.status !== 'active' ? styles.shareInactive : ''}`}>
+            <div key={s.id} className={cn('grid grid-cols-[1fr_auto] gap-y-2 gap-x-3 items-center p-3 border border-border-default rounded-md', s.status !== 'active' && 'opacity-60')}>
               <div>
-                <div className={styles.shareTitle}>{s.label || 'Untitled link'} {statusBadge(s)}</div>
-                <div className={styles.shareMeta}>
+                <div className="text-sm font-medium text-text-primary flex gap-2 items-center">{s.label || 'Untitled link'} {statusBadge(s)}</div>
+                <div className="text-xs text-text-secondary col-[1]">
                   {s.expiresAt
                     ? s.status === 'expired'
                       ? `Expired ${format(new Date(s.expiresAt), 'MMM d, yyyy HH:mm')}`
@@ -167,7 +167,7 @@ export function ShareReportModal({ report, onClose, onChanged }: Props): ReactEl
                 </div>
               </div>
               {s.status === 'active' && (
-                <div className={styles.shareButtons}>
+                <div className="flex gap-1">
                   <Button size="sm" variant="ghost" leftIcon={<Copy size={13} />} onClick={() => copy(s.token)}>Copy</Button>
                   <Button size="sm" variant="ghost" leftIcon={<Ban size={13} />} onClick={() => setRevokeTarget(s)}>Revoke</Button>
                 </div>

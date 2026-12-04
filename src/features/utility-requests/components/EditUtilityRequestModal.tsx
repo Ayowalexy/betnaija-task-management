@@ -107,11 +107,10 @@ export function EditUtilityRequestModal({
         </>
       }
     >
-      <form
+      <form className="flex flex-col gap-4"
         id="edit-utility-request-form"
         onSubmit={handleSubmit(onSubmit)}
         noValidate
-        style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}
       >
         <Controller
           name="utilityOptionId"
@@ -127,7 +126,7 @@ export function EditUtilityRequestModal({
           )}
         />
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-3)' }}>
+        <div className="grid grid-cols-[1fr_1fr_1fr] gap-3">
           <Input label="Date" type="date" error={errors.date?.message} {...register('date')} />
           <Controller
             name="startTime"

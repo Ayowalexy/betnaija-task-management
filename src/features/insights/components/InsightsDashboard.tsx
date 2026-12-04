@@ -7,11 +7,10 @@ import { Button } from '@/components/ui/index';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { useAuthStore } from '@/store/authStore';
 import { useToast } from '@/hooks/useToast';
-import { departmentsApi } from '@/api/departments';
-import { ORG_ONLY_SECTIONS } from '@/api/insights';
-import type { InsightFilters } from '@/api/insights';
+import { departmentsApi } from '@/services/departments';
+import type { InsightFilters } from '@/services/insights';
 import type { Department } from '@/types/index';
-import { ALL_SECTIONS } from '../constants';
+import { insightsViewFor } from '../views';
 import { filtersFromSearch, filtersToSearch, isQueryable } from '../filterParams';
 import { exportInsightsWorkbook } from '../exportWorkbook';
 import { useInsights } from '../hooks/useInsights';
@@ -19,27 +18,33 @@ import { InsightFiltersBar } from './InsightFiltersBar';
 import { InsightsView } from './InsightsView';
 import { InsightsSkeleton } from './InsightsSkeleton';
 import { ReportBuilderModal } from './reports/ReportBuilderModal';
-import styles from './InsightsDashboard.module.css';
 
 /**
- * The analytics experience for every role that has one:
- *  - analyst: org-wide insights as their home page
- *  - root admin: same, under /analytics
- *  - dept head: their own department only — the API strips cross-department sections
+ * The analytics page for every role that has one. What each role sees is defined in
+ * ../views.ts — the analyst gets the full workspace, the root admin an operational overview,
+ * and the dept head a lean view of their own department (scoped by the data layer too).
  */
 export function InsightsDashboard(): ReactElement {
   const navigate = useNavigate();
   const { toast } = useToast();
   const role = useAuthStore((s) => s.currentUser?.role);
-  const isDeptHead = role === 'dept_head';
-  const canSaveReports = role === 'analyst' || role === 'root_admin';
+  const view = insightsViewFor(role);
+  const isDeptHead = view.departmentScoped;
+  const canSaveReports = view.canSaveReports;
 
   const [searchParams, setSearchParams] = useSearchParams();
   const filters = useMemo(() => {
     const f = filtersFromSearch(searchParams);
-    const sections = isDeptHead ? ALL_SECTIONS.filter((s) => !ORG_ONLY_SECTIONS.includes(s)) : ALL_SECTIONS;
-    return { ...f, sections, departmentIds: isDeptHead ? undefined : f.departmentIds };
-  }, [searchParams, isDeptHead]);
+    // Only the filters this view offers may apply — a hidden filter must never skew the numbers.
+    return {
+      ...f,
+      sections: view.sections,
+      departmentIds: view.filters.departments ? f.departmentIds : undefined,
+      priorities: view.filters.priority ? f.priorities : undefined,
+      statuses: view.filters.status ? f.statuses : undefined,
+      granularity: view.filters.interval ? f.granularity : 'auto',
+    } satisfies InsightFilters;
+  }, [searchParams, view]);
 
   const { data, loading, error, reload } = useInsights(filters);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -57,7 +62,7 @@ export function InsightsDashboard(): ReactElement {
     if (!data) return;
     setExporting(true);
     try {
-      await exportInsightsWorkbook(data, filters.sections, isDeptHead ? 'Department analytics' : 'Platform insights');
+      await exportInsightsWorkbook(data, filters.sections, view.title);
     } catch {
       toast({ type: 'error', message: 'Could not build the Excel export.' });
     } finally {
@@ -65,17 +70,14 @@ export function InsightsDashboard(): ReactElement {
     }
   }
 
-  const title = role === 'analyst' ? 'Platform Insights' : isDeptHead ? 'Department Analytics' : 'Analytics';
-  const subtitle = isDeptHead
-    ? 'How your department is performing — volume, SLA, backlog and team workload'
-    : 'How the whole platform is performing — every department, ticket, booking and payment';
+  const { title, subtitle } = view;
 
   return (
     <PageWrapper
       title={title}
       subtitle={subtitle}
       actions={
-        <div className={styles.actions}>
+        <div className="flex flex-wrap gap-2 print:hidden">
           <Button variant="ghost" size="sm" leftIcon={<RefreshCw size={14} />} onClick={reload} disabled={loading}>
             Refresh
           </Button>
@@ -93,10 +95,18 @@ export function InsightsDashboard(): ReactElement {
         </div>
       }
     >
-      <InsightFiltersBar value={filters} onChange={setFilters} departments={departments} showDepartments={!isDeptHead} />
+      <InsightFiltersBar
+        value={filters}
+        onChange={setFilters}
+        departments={departments}
+        showDepartments={view.filters.departments}
+        showPriority={view.filters.priority}
+        showStatus={view.filters.status}
+        showInterval={view.filters.interval}
+      />
 
       {data && (
-        <p className={styles.rangeNote}>
+        <p className="text-xs text-text-secondary mb-4">
           {new Date(data.range.from).toLocaleDateString(undefined, { dateStyle: 'medium' })} –{' '}
           {new Date(new Date(data.range.to).getTime() - 1).toLocaleDateString(undefined, { dateStyle: 'medium' })}
           {' · compared with the previous period of equal length · updated '}
@@ -111,11 +121,13 @@ export function InsightsDashboard(): ReactElement {
       ) : !data ? (
         <InsightsSkeleton />
       ) : (
-        <div className={loading ? styles.stale : undefined} aria-busy={loading}>
+        <div className={loading ? 'opacity-55 transition-opacity duration-150 ease-ui pointer-events-none' : undefined} aria-busy={loading}>
           <InsightsView
             data={data}
             sections={filters.sections}
             departmentScoped={isDeptHead}
+            kpiKeys={view.kpis}
+            trendVariant={view.trend}
             onOpenTicket={role === 'analyst' ? undefined : (id) => navigate(`/tickets/${id}`)}
           />
         </div>

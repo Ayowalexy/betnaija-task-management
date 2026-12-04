@@ -1,3 +1,4 @@
+import { cn } from '@/lib/cn';
 import { useMemo } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
@@ -23,12 +24,11 @@ import {
 } from 'lucide-react';
 import type { ReactNode, ReactElement } from 'react';
 import { formatRole } from '@/lib/roles';
-import { useAuthStore } from '@/store/authStore';
-import { useUIStore } from '@/store/uiStore';
+import { useAuthStore } from '../../store/authStore';
+import { useUIStore } from '../../store/uiStore';
 import { useChatStore } from '@/store/chatStore';
 import { useNotifications } from '@/hooks/useNotifications';
-import logo from '@/assets/logo.png';
-import styles from './Sidebar.module.css';
+import logo from '../../assets/logo.png';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -48,6 +48,7 @@ export function Sidebar(): ReactElement {
   const logout = useAuthStore((s) => s.logout);
   const { sidebarCollapsed, sidebarMobileOpen, toggleSidebar, setSidebarMobileOpen } = useUIStore();
   const navigate = useNavigate();
+
   const { unreadCount: unreadNotifs } = useNotifications();
   const unreadChats = useChatStore((s) => s.totalUnread);
 
@@ -70,7 +71,6 @@ export function Sidebar(): ReactElement {
         { label: 'Utility Request', to: '/utility-requests', icon: <ClipboardList size={18} /> },
         { label: 'Users', to: '/users', icon: <Users size={18} /> },
         { label: 'Analytics', to: '/analytics', icon: <BarChart3 size={18} /> },
-        { label: 'Reports', to: '/reports', icon: <FileBarChart2 size={18} /> },
         { label: 'Audit Log', to: '/audit-logs', icon: <ScrollText size={18} /> },
         { label: 'Chat', to: '/chat', icon: <MessageSquare size={18} />, badge: unreadChats },
         { label: 'Notifications', to: '/notifications', icon: <Bell size={18} />, badge: unreadNotifs },
@@ -113,34 +113,31 @@ export function Sidebar(): ReactElement {
 
   const closeMobile = (): void => setSidebarMobileOpen(false);
 
-  const sidebarClass = [
-    styles.sidebar,
-    sidebarCollapsed ? styles.collapsed : '',
-  ].filter(Boolean).join(' ');
 
   // We detect mobile via CSS, but for JS-driven overlay we use the store
   return (
     <>
       {/* Mobile backdrop */}
       <div
-        className={`${styles.mobileBackdrop}${sidebarMobileOpen ? ` ${styles.mobileBackdropVisible}` : ''}`}
+        className={cn('fixed inset-0 z-[calc(var(--z-overlay)-1)] hidden bg-black/40', sidebarMobileOpen && 'block')}
         onClick={closeMobile}
         aria-hidden="true"
       />
 
       <aside
-        className={sidebarClass}
+        data-collapsed={sidebarCollapsed}
+        className="group/sidebar relative flex h-full w-(--sidebar-width) shrink-0 flex-col overflow-hidden border-r border-r-sidebar-border bg-sidebar-bg transition-[width] duration-220 ease-in-out data-[collapsed=true]:w-(--sidebar-collapsed-width)"
         aria-label="Main navigation"
       >
         {/* Logo */}
-        <div className={styles.logoArea}>
-          <img src={logo} alt="Bet9ja" className={styles.logoImg} />
+        <div className="flex items-center gap-3 py-5 px-4 border-b border-b-sidebar-border shrink-0 min-h-16 overflow-hidden">
+          <img src={logo} alt="Bet9ja" className="h-11.5 w-auto object-contain shrink-0 opacity-100 transition-[opacity,width] duration-220 ease-in-out group-data-[collapsed=true]/sidebar:h-7" />
         </div>
 
         {/* Collapse toggle */}
         <button
           type="button"
-          className={styles.toggleBtn}
+          className="absolute top-4 -right-3 flex items-center justify-center w-6 h-6 rounded-full border border-sidebar-border bg-sidebar-bg text-sidebar-icon cursor-pointer z-(--z-raised) transition-colors duration-100 ease-ui shrink-0 hover:bg-sidebar-item-hover hover:text-text-primary hover:border-border-strong focus-visible:outline-2 focus-visible:outline-border-focus focus-visible:outline-offset-2"
           onClick={toggleSidebar}
           aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           title={sidebarCollapsed ? 'Expand' : 'Collapse'}
@@ -149,10 +146,10 @@ export function Sidebar(): ReactElement {
         </button>
 
         {/* Navigation */}
-        <nav className={styles.nav} aria-label="Primary">
+        <nav className="flex-1 overflow-y-auto overflow-x-hidden py-3 px-2 flex flex-col gap-1 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-border-default [&::-webkit-scrollbar-thumb]:rounded-full" aria-label="Primary">
           {navItems.map((item, idx) => {
             if (item === 'divider') {
-              return <div key={`divider-${idx}`} className={styles.divider} role="separator" />;
+              return <div key={`divider-${idx}`} className="h-px bg-sidebar-border my-2 mx-1 shrink-0" role="separator" />;
             }
             const hasBadge = typeof item.badge === 'number' && item.badge > 0;
             return (
@@ -160,27 +157,25 @@ export function Sidebar(): ReactElement {
                 key={item.to}
                 to={item.to}
                 end={item.to === '/dashboard'}
-                className={({ isActive }) =>
-                  `${styles.navItem}${isActive ? ` ${styles.active}` : ''}`
-                }
+                className="group/nav relative flex min-h-10 items-center gap-3 overflow-hidden whitespace-nowrap rounded-md px-3 py-2 font-sans text-sm font-medium text-sidebar-text no-underline transition-colors duration-100 ease-ui hover:bg-sidebar-item-hover hover:text-text-primary aria-[current=page]:bg-sidebar-item-active aria-[current=page]:text-sidebar-item-active-text"
                 onClick={sidebarMobileOpen ? closeMobile : undefined}
               >
-                <span className={styles.navIcon} aria-hidden="true">
+                <span className="flex items-center justify-center w-5 h-5 shrink-0 text-sidebar-icon transition-colors duration-100 ease-ui group-hover/nav:text-text-primary group-aria-[current=page]/nav:text-sidebar-icon-active" aria-hidden="true">
                   {item.icon}
                 </span>
-                <span className={styles.navLabel}>{item.label}</span>
+                <span className="flex-1 opacity-100 transition-opacity duration-220 ease-in-out group-data-[collapsed=true]/sidebar:opacity-0 group-data-[collapsed=true]/sidebar:pointer-events-none group-data-[collapsed=true]/sidebar:w-0 group-data-[collapsed=true]/sidebar:overflow-hidden">{item.label}</span>
                 {hasBadge && (
                   <>
-                    <span className={styles.navBadge} aria-label={`${item.badge} unread`}>
+                    <span className="inline-flex items-center justify-center min-w-4.5 h-4.5 py-0 px-1 rounded-full bg-error text-white text-[10px] font-bold leading-none shrink-0 transition-opacity duration-220 ease-in-out group-data-[collapsed=true]/sidebar:opacity-0 group-data-[collapsed=true]/sidebar:pointer-events-none group-data-[collapsed=true]/sidebar:hidden" aria-label={`${item.badge} unread`}>
                       {(item.badge ?? 0) > 99 ? '99+' : item.badge}
                     </span>
-                    <span className={styles.iconBadge} aria-hidden="true">
+                    <span className="absolute top-1.5 left-6.5 min-w-3.5 h-3.5 py-0 px-[3px] rounded-full bg-error text-white text-[9px] font-bold leading-[14px] hidden items-center justify-center z-1 group-data-[collapsed=true]/sidebar:flex" aria-hidden="true">
                       {(item.badge ?? 0) > 9 ? '9+' : item.badge}
                     </span>
                   </>
                 )}
                 {/* Tooltip for collapsed state */}
-                <span className={styles.tooltip} aria-hidden="true">
+                <span className="absolute left-[calc(var(--sidebar-collapsed-width)_+_var(--space-2))] top-1/2 -translate-y-1/2 bg-bg-inverse text-text-inverse text-xs font-medium py-1 px-2 rounded-sm whitespace-nowrap pointer-events-none opacity-0 transition-opacity duration-100 ease-ui z-(--z-tooltip) shadow-(--shadow-md) group-hover/nav:group-data-[collapsed=true]/sidebar:opacity-100" aria-hidden="true">
                   {item.label}
                   {hasBadge ? ` (${item.badge})` : ''}
                 </span>
@@ -191,30 +186,30 @@ export function Sidebar(): ReactElement {
 
         {/* Footer: user + logout */}
         {currentUser && (
-          <div className={styles.footer}>
-            <div className={styles.userRow}>
+          <div className="border-t border-t-sidebar-border py-3 px-2 shrink-0 flex flex-col gap-1">
+            <div className="flex items-center gap-3 py-2 px-3 rounded-md overflow-hidden">
               <span
-                className={styles.avatar}
+                className="inline-flex items-center justify-center w-8 h-8 rounded-full text-xs font-semibold text-white shrink-0 uppercase tracking-wide select-none"
                 style={{ backgroundColor: currentUser.avatarColor }}
                 aria-hidden="true"
               >
                 {currentUser.avatarInitials}
               </span>
-              <div className={styles.userInfo}>
-                <span className={styles.userName}>{currentUser.name}</span>
-                <span className={styles.userRole}>{formatRole(currentUser.role)}</span>
+              <div className="flex-1 min-w-0 opacity-100 transition-opacity duration-220 ease-in-out overflow-hidden group-data-[collapsed=true]/sidebar:opacity-0 group-data-[collapsed=true]/sidebar:pointer-events-none group-data-[collapsed=true]/sidebar:w-0">
+                <span className="text-sm font-semibold text-text-primary whitespace-nowrap overflow-hidden text-ellipsis block">{currentUser.name}</span>
+                <span className="text-xs text-text-tertiary whitespace-nowrap overflow-hidden text-ellipsis block mt-px">{formatRole(currentUser.role)}</span>
               </div>
             </div>
             <button
               type="button"
-              className={styles.logoutBtn}
+              className="flex items-center gap-3 py-2 px-3 rounded-md border-0 bg-transparent text-text-tertiary text-sm font-sans font-medium cursor-pointer text-left w-full min-h-10 whitespace-nowrap overflow-hidden transition-colors duration-100 ease-ui hover:bg-error-bg hover:text-error"
               onClick={handleLogout}
               title="Sign out"
             >
-              <span className={styles.navIcon} aria-hidden="true">
+              <span className="flex items-center justify-center w-5 h-5 shrink-0 text-sidebar-icon transition-colors duration-100 ease-ui group-hover/nav:text-text-primary group-aria-[current=page]/nav:text-sidebar-icon-active" aria-hidden="true">
                 <LogOut size={18} />
               </span>
-              <span className={styles.logoutLabel}>Sign out</span>
+              <span className="opacity-100 transition-opacity duration-220 ease-in-out group-data-[collapsed=true]/sidebar:opacity-0 group-data-[collapsed=true]/sidebar:pointer-events-none group-data-[collapsed=true]/sidebar:w-0 group-data-[collapsed=true]/sidebar:overflow-hidden">Sign out</span>
             </button>
           </div>
         )}

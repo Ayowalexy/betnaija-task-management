@@ -1,8 +1,8 @@
 import { create } from 'zustand';
-import type { User, Theme } from '../types/index.js';
-import { authApi } from '../api/auth.js';
-import { clearTokens, getAccessToken } from '../lib/apiClient.js';
-import { connectStreamUser, disconnectStreamUser } from '../lib/streamChat.js';
+import type { User, Theme } from '@/types/index';
+import { authApi } from '@/api/auth';
+import { clearTokens, getAccessToken } from '@/lib/apiClient';
+import { connectStreamUser, disconnectStreamUser } from '@/lib/streamChat';
 
 interface AuthStore {
   currentUser: User | null;
@@ -14,8 +14,14 @@ interface AuthStore {
   loginWithCredentials: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   setCurrentUser: (user: User) => void;
+  /** Patch the signed-in user's own details (profile edits). */
+  updateCurrentUser: (patch: Partial<User>) => void;
   setTheme: (theme: Theme) => void;
+  /** Why the session ended without the user signing out (shown on the login page). */
+  signOutReason: SignOutReason | null;
 }
+
+export type SignOutReason = 'disabled' | 'revoked' | 'expired';
 
 function applyThemeToDOM(theme: Theme): void {
   if (theme === 'dark') {
@@ -44,6 +50,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
   isAuthenticated: false,
   isInitializing: true,
   theme: initialTheme,
+  signOutReason: null,
 
   initialize: async () => {
     const token = getAccessToken();
@@ -64,19 +71,23 @@ export const useAuthStore = create<AuthStore>((set) => ({
   loginWithCredentials: async (email: string, password: string): Promise<void> => {
     await authApi.login(email, password);
     const user = await authApi.me();
-    set({ currentUser: user, isAuthenticated: true });
+    set({ currentUser: user, isAuthenticated: true, signOutReason: null });
     // Analysts are insights-only: no chat.
     if (user.role !== 'analyst') void connectStreamUser(user);
   },
 
   logout: async () => {
     await authApi.logout();
-    set({ currentUser: null, isAuthenticated: false });
+    set({ currentUser: null, isAuthenticated: false, signOutReason: null });
     void disconnectStreamUser();
   },
 
   setCurrentUser: (user: User) => {
     set({ currentUser: user });
+  },
+
+  updateCurrentUser: (patch: Partial<User>) => {
+    set((state) => (state.currentUser ? { currentUser: { ...state.currentUser, ...patch } } : state));
   },
 
   setTheme: (theme: Theme) => {
@@ -92,7 +103,10 @@ export const useAuthStore = create<AuthStore>((set) => ({
 
 // Handle session expiry emitted by the API client interceptor
 if (typeof window !== 'undefined') {
-  window.addEventListener('flowdesk:session-expired', () => {
-    useAuthStore.setState({ currentUser: null, isAuthenticated: false });
+  window.addEventListener('flowdesk:session-expired', (e) => {
+    if (!useAuthStore.getState().isAuthenticated) return;
+    const reason = (e as CustomEvent<SignOutReason | undefined>).detail ?? 'expired';
+    useAuthStore.setState({ currentUser: null, isAuthenticated: false, signOutReason: reason });
+    void disconnectStreamUser();
   });
 }

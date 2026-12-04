@@ -1,11 +1,10 @@
 import type { ReactElement } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { LabelValue, PriorityRow } from '@/api/insights';
+import type { LabelValue, PriorityRow } from '@/services/insights';
 import { SERIES } from '../../constants';
 import { fmtHours, fmtNumber, humanize } from '../../format';
 import { Card, CompliancePill, Empty } from './Card';
 import { ChartTooltip } from './ChartTooltip';
-import styles from '../Insights.module.css';
 
 const axis = { fontSize: 11, fill: 'var(--color-text-secondary)' };
 
@@ -38,32 +37,32 @@ export function PriorityTable({ data }: { data: PriorityRow[] }): ReactElement {
       {!data.length ? (
         <Empty />
       ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
+        <div className="overflow-x-auto my-0 -mx-2">
+          <table className="w-full border-collapse text-sm tabular-nums [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:text-text-secondary [&_th]:p-2 [&_th]:border-b [&_th]:border-b-border-default [&_th]:whitespace-nowrap [&_td]:p-2 [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:text-text-primary [&_td]:align-middle [&_tr:last-child_td]:border-b-0">
             <thead>
               <tr>
                 <th>Priority</th>
                 <th>Tickets</th>
-                <th className={styles.num}>Breached</th>
-                <th className={styles.num}>Avg resolution</th>
-                <th className={styles.num}>SLA</th>
+                <th className="text-right! whitespace-nowrap">Breached</th>
+                <th className="text-right! whitespace-nowrap">Avg resolution</th>
+                <th className="text-right! whitespace-nowrap">SLA</th>
               </tr>
             </thead>
             <tbody>
               {data.map((r) => (
                 <tr key={r.label}>
-                  <td className={styles.strong}>{humanize(r.label)}</td>
+                  <td className="font-semibold">{humanize(r.label)}</td>
                   <td>
-                    <div className={styles.barCell}>
-                      <div className={styles.barTrack} aria-hidden="true">
-                        <div className={styles.barFill} style={{ width: `${max ? Math.max(2, (r.value / max) * 100) : 0}%` }} />
+                    <div className="flex items-center gap-2 min-w-30">
+                      <div className="flex-1 h-1.5 rounded-full bg-bg-muted overflow-hidden" aria-hidden="true">
+                        <div className="h-full rounded-full bg-(color:--series-1)" style={{ width: `${max ? Math.max(2, (r.value / max) * 100) : 0}%` }} />
                       </div>
                       <span>{fmtNumber(r.value)}</span>
                     </div>
                   </td>
-                  <td className={styles.num}>{fmtNumber(r.breached)}</td>
-                  <td className={styles.num}>{fmtHours(r.avgResolutionHours)}</td>
-                  <td className={styles.num}><CompliancePill value={r.complianceRate} /></td>
+                  <td className="text-right! whitespace-nowrap">{fmtNumber(r.breached)}</td>
+                  <td className="text-right! whitespace-nowrap">{fmtHours(r.avgResolutionHours)}</td>
+                  <td className="text-right! whitespace-nowrap"><CompliancePill value={r.complianceRate} /></td>
                 </tr>
               ))}
             </tbody>

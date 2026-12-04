@@ -40,8 +40,8 @@ import { ReportsPage } from '../features/insights/components/reports/ReportsPage
 import { ReportViewPage } from '../features/insights/components/reports/ReportViewPage';
 import { SharedReportPage } from '../features/insights/components/reports/SharedReportPage';
 import { AuditLogPage } from '../features/audit/components/AuditLogPage';
-import { RosterPage } from '../features/roster/components/RosterPage';
 import { DepartmentUtilitiesPage } from '../features/utilities/components/DepartmentUtilitiesPage';
+import { RosterPage } from '../features/roster/components/RosterPage';
 import { ChatPage } from '../features/chat/components/ChatPage';
 import { NotificationsPage } from '../features/notifications/components/NotificationsPage';
 import { SettingsPage } from '../features/settings/components/SettingsPage';
@@ -59,9 +59,8 @@ export const router = createBrowserRouter([
   {
     path: '/reset-password',
     element: <ForceResetPage />,
-  },
-  {
-    // Public, token-based read-only report view — outside the authenticated shell.
+  },  {
+    // Public read-only view of a shared report — outside the signed-in shell.
     path: '/shared/reports/:token',
     element: (
       <ErrorBoundary>
@@ -69,6 +68,7 @@ export const router = createBrowserRouter([
       </ErrorBoundary>
     ),
   },
+
   {
     element: <AppShell />,
     errorElement: <NotFoundPage />,
@@ -198,7 +198,7 @@ export const router = createBrowserRouter([
         path: '/reports',
         element: (
           <ErrorBoundary>
-            <RoleGuard allowed={['root_admin', 'analyst']}>
+            <RoleGuard allowed={['analyst']}>
               <ReportsPage />
             </RoleGuard>
           </ErrorBoundary>
@@ -208,8 +208,18 @@ export const router = createBrowserRouter([
         path: '/reports/:id',
         element: (
           <ErrorBoundary>
-            <RoleGuard allowed={['root_admin', 'analyst']}>
+            <RoleGuard allowed={['analyst']}>
               <ReportViewPage />
+            </RoleGuard>
+          </ErrorBoundary>
+        ),
+      },
+      {
+        path: '/department-utilities',
+        element: (
+          <ErrorBoundary>
+            <RoleGuard allowed={['dept_head']}>
+              <DepartmentUtilitiesPage />
             </RoleGuard>
           </ErrorBoundary>
         ),
@@ -230,16 +240,6 @@ export const router = createBrowserRouter([
           <ErrorBoundary>
             <RoleGuard allowed={['dept_head']}>
               <RosterPage />
-            </RoleGuard>
-          </ErrorBoundary>
-        ),
-      },
-      {
-        path: '/department-utilities',
-        element: (
-          <ErrorBoundary>
-            <RoleGuard allowed={['dept_head']}>
-              <DepartmentUtilitiesPage />
             </RoleGuard>
           </ErrorBoundary>
         ),

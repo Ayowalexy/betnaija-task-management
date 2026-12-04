@@ -1,7 +1,7 @@
+import { cn } from '@/lib/cn';
 import React from 'react';
 import { UploadCloud, X } from 'lucide-react';
-import { useToast } from '@/hooks/useToast.js';
-import styles from './FileUpload.module.css';
+import { useToast } from '../../hooks/useToast.js';
 
 interface FileUploadProps {
   onFilesSelected: (files: File[]) => void;
@@ -89,16 +89,11 @@ export function FileUpload({
     onFilesSelected(updated);
   }
 
-  const dropzoneCls = [
-    styles.dropzone,
-    dragActive ? styles.dropzoneActive : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const dropzoneCls = cn('group/dropzone relative flex flex-col items-center justify-center gap-2 py-8 px-6 border-2 border-dashed border-border-default rounded-lg bg-bg-subtle cursor-pointer transition-colors duration-150 ease-ui outline-none hover:border-primary hover:bg-primary-subtle focus-visible:border-primary focus-visible:bg-primary-subtle', dragActive && 'border-primary bg-primary-subtle');
 
   return (
-    <div className={styles.wrapper}>
-      {label && <p className={styles.label}>{label}</p>}
+    <div className="flex flex-col gap-3 w-full">
+      {label && <p className="text-sm font-medium text-text-primary">{label}</p>}
 
       <div
         className={dropzoneCls}
@@ -114,33 +109,33 @@ export function FileUpload({
         <input
           ref={inputRef}
           type="file"
-          className={styles.hiddenInput}
+          className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
           accept={accept}
           multiple={multiple}
           onChange={handleChange}
           tabIndex={-1}
           aria-hidden="true"
         />
-        <span className={styles.uploadIcon}>
+        <span className={cn('flex text-text-tertiary group-hover/dropzone:text-primary', dragActive && 'text-primary')}>
           <UploadCloud size={28} />
         </span>
-        <p className={styles.dropzoneTitle}>
+        <p className="text-sm font-medium text-text-primary">
           {dragActive ? 'Drop files here' : 'Click or drag files to upload'}
         </p>
-        <p className={styles.dropzoneHint}>
+        <p className="text-xs text-text-tertiary text-center">
           {accept ? `Accepted: ${accept} · ` : ''}Max {maxSizeMB} MB per file
         </p>
       </div>
 
       {files.length > 0 && (
-        <div className={styles.fileList}>
+        <div className="flex flex-wrap gap-2">
           {files.map((file, idx) => (
-            <div key={`${file.name}-${idx}`} className={styles.chip}>
-              <span className={styles.chipName}>{file.name}</span>
-              <span className={styles.chipSize}>{formatBytes(file.size)}</span>
+            <div key={`${file.name}-${idx}`} className="inline-flex items-center gap-1 h-7 bg-bg-muted border border-border-default rounded-full text-xs text-text-secondary max-w-60 pr-2 pl-3">
+              <span className="overflow-hidden text-ellipsis whitespace-nowrap font-medium">{file.name}</span>
+              <span className="text-text-tertiary shrink-0">{formatBytes(file.size)}</span>
               <button
                 type="button"
-                className={styles.chipRemove}
+                className="flex items-center justify-center bg-transparent border-0 cursor-pointer text-text-tertiary p-0 rounded-full transition-colors duration-100 ease-ui shrink-0 hover:text-error"
                 onClick={(e) => {
                   e.stopPropagation();
                   removeFile(idx);

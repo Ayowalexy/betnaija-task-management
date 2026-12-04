@@ -1,3 +1,4 @@
+import { cn } from '@/lib/cn';
 import { useState } from 'react';
 import { Plus, Users } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
@@ -5,7 +6,6 @@ import type { Conversation } from '@/types/index';
 import type { DirectoryUser } from '@/api/users';
 import { useAuthStore } from '@/store/authStore';
 import { Avatar, Modal } from '@/components/ui/index';
-import styles from './ConversationList.module.css';
 
 interface ConversationListProps {
   conversations: Conversation[];
@@ -47,7 +47,7 @@ export function ConversationList({ conversations, activeId, loading, userMap, on
   const filtered = conversations.filter((conv) => {
     if (conv.type === 'dm') {
       const other = getOtherParticipant(conv, currentUser.id, userMap);
-      return other?.name.toLowerCase().includes(search.toLowerCase()) ?? false;
+      return other.name.toLowerCase().includes(search.toLowerCase());
     }
     return (conv.name ?? '').toLowerCase().includes(search.toLowerCase());
   });
@@ -71,17 +71,17 @@ export function ConversationList({ conversations, activeId, loading, userMap, on
   const otherUsers = Object.values(userMap).filter((u) => u.id !== currentUser.id);
 
   return (
-    <div className={styles.panel}>
-      <div className={styles.header}>
-        <div className={styles.headerTop}>
-          <h2 className={styles.title}>Messages</h2>
-          <button className={styles.newBtn} onClick={() => setNewMsgOpen(true)}>
+    <div className="w-70 min-w-70 border-r border-r-border-default bg-bg-elevated flex flex-col overflow-hidden">
+      <div className="p-4 border-b border-b-border-subtle">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-base font-semibold text-text-primary m-0">Messages</h2>
+          <button className="flex items-center gap-1 py-1 px-2 bg-primary text-primary-text border-0 rounded-md text-xs font-medium cursor-pointer transition-colors duration-100 ease-ui hover:bg-primary-hover" onClick={() => setNewMsgOpen(true)}>
             <Plus size={12} />
             New
           </button>
         </div>
         <input
-          className={styles.searchInput}
+          className="w-full py-2 px-3 bg-bg-subtle border border-border-default rounded-md text-sm text-text-primary outline-none box-border focus:border-border-focus focus:shadow-(--shadow-focus) placeholder:text-text-placeholder"
           type="search"
           placeholder="Search conversations..."
           value={search}
@@ -89,10 +89,10 @@ export function ConversationList({ conversations, activeId, loading, userMap, on
         />
       </div>
 
-      <div className={styles.list}>
-        {loading && <p className={styles.emptySearch}>Loading conversations…</p>}
+      <div className="flex-1 overflow-y-auto py-2 px-0">
+        {loading && <p className="py-8 px-4 text-center text-text-tertiary text-sm">Loading conversations…</p>}
         {!loading && sortedConvs.length === 0 && (
-          <p className={styles.emptySearch}>No conversations found</p>
+          <p className="py-8 px-4 text-center text-text-tertiary text-sm">No conversations found</p>
         )}
         {sortedConvs.map((conv) => {
           const isActive = conv.id === activeId;
@@ -106,21 +106,21 @@ export function ConversationList({ conversations, activeId, loading, userMap, on
             return (
               <div
                 key={conv.id}
-                className={`${styles.item}${isActive ? ` ${styles.active}` : ''}`}
+                className={cn('flex items-center gap-3 py-3 px-4 cursor-pointer transition-colors duration-100 ease-ui relative hover:bg-bg-subtle', isActive && 'bg-primary-subtle')}
                 onClick={() => onSelect(conv.id)}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => e.key === 'Enter' && onSelect(conv.id)}
               >
                 <Avatar initials={other.avatarInitials} color={other.avatarColor} size="sm" online={other.isOnline} name={other.name} />
-                <div className={styles.itemBody}>
-                  <div className={styles.itemTopRow}>
-                    <span className={styles.itemName}>{other.name}</span>
-                    <span className={styles.itemTime}>{timeAgo}</span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between mb-0.5">
+                    <span className={cn('max-w-35 overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium text-text-primary', isActive && 'text-primary')}>{other.name}</span>
+                    <span className="text-xs text-text-tertiary whitespace-nowrap shrink-0">{timeAgo}</span>
                   </div>
-                  <div className={styles.itemMeta}>
-                    <span className={styles.itemPreview}>{preview}</span>
-                    {unread > 0 && <span className={styles.badge}>{unread}</span>}
+                  <div className="flex items-center justify-between mt-0.5">
+                    <span className="text-xs text-text-tertiary whitespace-nowrap overflow-hidden text-ellipsis">{preview}</span>
+                    {unread > 0 && <span className="min-w-4.5 h-4.5 py-0 px-[5px] bg-primary text-primary-text rounded-full text-[10px] font-semibold flex items-center justify-center leading-none">{unread}</span>}
                   </div>
                 </div>
               </div>
@@ -130,21 +130,21 @@ export function ConversationList({ conversations, activeId, loading, userMap, on
           return (
             <div
               key={conv.id}
-              className={`${styles.item}${isActive ? ` ${styles.active}` : ''}`}
+              className={cn('flex items-center gap-3 py-3 px-4 cursor-pointer transition-colors duration-100 ease-ui relative hover:bg-bg-subtle', isActive && 'bg-primary-subtle')}
               onClick={() => onSelect(conv.id)}
               role="button"
               tabIndex={0}
               onKeyDown={(e) => e.key === 'Enter' && onSelect(conv.id)}
             >
-              <div className={styles.groupIcon}><Users size={16} /></div>
-              <div className={styles.itemBody}>
-                <div className={styles.itemTopRow}>
-                  <span className={styles.itemName}>{conv.name || 'Untitled conversation'}</span>
-                  <span className={styles.itemTime}>{timeAgo}</span>
+              <div className="w-9 h-9 rounded-full bg-bg-muted flex items-center justify-center text-text-secondary shrink-0"><Users size={16} /></div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between mb-0.5">
+                  <span className={cn('max-w-35 overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium text-text-primary', isActive && 'text-primary')}>{conv.name || 'Untitled conversation'}</span>
+                  <span className="text-xs text-text-tertiary whitespace-nowrap shrink-0">{timeAgo}</span>
                 </div>
-                <div className={styles.itemMeta}>
-                  <span className={styles.itemPreview}>{preview}</span>
-                  {unread > 0 && <span className={styles.badge}>{unread}</span>}
+                <div className="flex items-center justify-between mt-0.5">
+                  <span className="text-xs text-text-tertiary whitespace-nowrap overflow-hidden text-ellipsis">{preview}</span>
+                  {unread > 0 && <span className="min-w-4.5 h-4.5 py-0 px-[5px] bg-primary text-primary-text rounded-full text-[10px] font-semibold flex items-center justify-center leading-none">{unread}</span>}
                 </div>
               </div>
             </div>
@@ -153,13 +153,13 @@ export function ConversationList({ conversations, activeId, loading, userMap, on
       </div>
 
       <Modal isOpen={newMsgOpen} onClose={() => setNewMsgOpen(false)} title="New Message">
-        <div className={styles.modalBody}>
+        <div className="flex flex-col gap-3">
           {otherUsers.map((user) => (
-            <div key={user.id} className={styles.userOption} onClick={() => handleNewDM(user.id)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && handleNewDM(user.id)}>
+            <div key={user.id} className="flex items-center gap-3 p-3 rounded-md cursor-pointer transition-colors duration-100 ease-ui border border-transparent hover:bg-bg-subtle hover:border-border-default" onClick={() => handleNewDM(user.id)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && handleNewDM(user.id)}>
               <Avatar initials={user.avatarInitials} color={user.avatarColor} size="sm" online={user.isOnline} name={user.name} />
-              <div className={styles.userInfo}>
-                <div className={styles.userName}>{user.name}</div>
-                <div className={styles.userEmail}>{user.email}</div>
+              <div className="flex-1">
+                <div className="text-sm font-medium text-text-primary">{user.name}</div>
+                <div className="text-xs text-text-tertiary">{user.email}</div>
               </div>
             </div>
           ))}

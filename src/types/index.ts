@@ -57,6 +57,8 @@ export interface User {
   email: string;
   role: UserRole;
   departmentId: string | null;
+  /** Present on API responses (GET /auth/me, user lists). */
+  departmentName?: string | null;
   status: UserStatus;
   avatarInitials: string;
   avatarColor: string; // hex color for avatar bg
@@ -68,6 +70,7 @@ export interface User {
     email: boolean;
     teams: boolean;
     whatsapp: boolean;
+    sms?: boolean;
   };
 }
 
@@ -89,6 +92,8 @@ export interface Department {
   name: string;
   slug: string;
   headId?: string | null;
+  /** Present on API responses. */
+  headName?: string | null;
   memberIds: string[];
   routing: RoutingType;
   sla: SLAConfig;

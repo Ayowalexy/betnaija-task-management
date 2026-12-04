@@ -1,5 +1,5 @@
-import type { DatePreset, Granularity, InsightFilters, InsightSection } from '@/api/insights';
-import { INSIGHT_SECTIONS } from '@/api/insights';
+import type { DatePreset, Granularity, InsightFilters, InsightSection } from '@/services/insights';
+import { INSIGHT_SECTIONS } from '@/services/insights';
 import { DEFAULT_FILTERS } from './constants';
 
 const list = (v: string | null) => (v ? v.split(',').filter(Boolean) : undefined);

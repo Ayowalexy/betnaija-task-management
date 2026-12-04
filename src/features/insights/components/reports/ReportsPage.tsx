@@ -9,15 +9,14 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useToast } from '@/hooks/useToast';
 import { useAuthStore } from '@/store/authStore';
-import { reportsApi } from '@/api/reports';
-import type { SavedReport } from '@/api/reports';
-import { departmentsApi } from '@/api/departments';
+import { reportsApi } from '@/services/reports';
+import type { SavedReport } from '@/services/reports';
+import { departmentsApi } from '@/services/departments';
 import type { Department } from '@/types/index';
 import { SECTION_META } from '../../constants';
 import { periodLabel } from '../../reportLabels';
 import { ReportBuilderModal } from './ReportBuilderModal';
 import { ShareReportModal } from './ShareReportModal';
-import styles from './Reports.module.css';
 
 export function ReportsPage(): ReactElement {
   const navigate = useNavigate();
@@ -53,7 +52,7 @@ export function ReportsPage(): ReactElement {
     return reports.filter((r) => r.name.toLowerCase().includes(q) || r.description?.toLowerCase().includes(q) || r.ownerName?.toLowerCase().includes(q));
   }, [reports, search]);
 
-  const canEdit = (r: SavedReport) => r.ownerId === currentUser?.id || currentUser?.role === 'root_admin';
+  const canEdit = (r: SavedReport) => r.ownerId === currentUser?.id;
 
   async function handleDuplicate(r: SavedReport) {
     try {
@@ -86,8 +85,8 @@ export function ReportsPage(): ReactElement {
       subtitle="Saved views of platform performance — open, export, or share with an expiring link"
       actions={<Button leftIcon={<FilePlus2 size={16} />} onClick={() => setBuilder({ open: true, report: null })}>New report</Button>}
     >
-      <div className={styles.toolbar}>
-        <Input placeholder="Search reports…" leftIcon={<Search size={15} />} value={search} onChange={(e) => setSearch(e.target.value)} wrapperClassName={styles.search} />
+      <div className="flex gap-3 flex-wrap mb-4">
+        <Input placeholder="Search reports…" leftIcon={<Search size={15} />} value={search} onChange={(e) => setSearch(e.target.value)} wrapperClassName={'flex-1 min-w-55 max-w-90'} />
       </div>
 
       {loading ? (
@@ -99,18 +98,18 @@ export function ReportsPage(): ReactElement {
           action={!reports.length ? <Button onClick={() => setBuilder({ open: true, report: null })}>Build your first report</Button> : undefined}
         />
       ) : (
-        <div className={styles.library}>
+        <div className="grid grid-cols-[repeat(auto-fill,_minmax(300px,_1fr))] gap-4">
           {filtered.map((r) => (
             <div
               key={r.id}
-              className={styles.reportCard}
+              className="flex flex-col gap-3 p-5 bg-card-bg border border-card-border rounded-lg cursor-pointer text-left transition-[box-shadow,border-color] duration-100 ease-ui hover:shadow-(--color-card-hover-shadow) hover:border-border-strong"
               role="button"
               tabIndex={0}
               onClick={() => navigate(`/reports/${r.id}`)}
               onKeyDown={(e) => e.key === 'Enter' && navigate(`/reports/${r.id}`)}
             >
-              <div className={styles.reportCardTop}>
-                <h3 className={styles.reportName}>{r.name}</h3>
+              <div className="flex justify-between gap-2 items-start">
+                <h3 className="m-0 text-base font-semibold text-text-primary">{r.name}</h3>
                 <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} role="presentation">
                   <Dropdown
                     align="right"
@@ -127,16 +126,16 @@ export function ReportsPage(): ReactElement {
                   />
                 </div>
               </div>
-              {r.description && <p className={styles.reportDesc}>{r.description}</p>}
-              <div className={styles.chips}>
-                <span className={styles.chip}>{periodLabel(r)}</span>
-                <span className={styles.chip}>{r.config.sections.length} section{r.config.sections.length === 1 ? '' : 's'}</span>
-                {!!r.config.departmentIds?.length && <span className={styles.chip}>{r.config.departmentIds.length} dept{r.config.departmentIds.length === 1 ? '' : 's'}</span>}
+              {r.description && <p className="m-0 text-sm text-text-secondary overflow-hidden line-clamp-2">{r.description}</p>}
+              <div className="flex flex-wrap gap-1">
+                <span className="text-xs py-0.5 px-2 rounded-full bg-bg-muted text-text-secondary">{periodLabel(r)}</span>
+                <span className="text-xs py-0.5 px-2 rounded-full bg-bg-muted text-text-secondary">{r.config.sections.length} section{r.config.sections.length === 1 ? '' : 's'}</span>
+                {!!r.config.departmentIds?.length && <span className="text-xs py-0.5 px-2 rounded-full bg-bg-muted text-text-secondary">{r.config.departmentIds.length} dept{r.config.departmentIds.length === 1 ? '' : 's'}</span>}
                 {r.activeShareCount > 0 && (
-                  <span className={styles.chip}><Link2 size={10} aria-hidden="true" /> {r.activeShareCount} active link{r.activeShareCount === 1 ? '' : 's'}</span>
+                  <span className="text-xs py-0.5 px-2 rounded-full bg-bg-muted text-text-secondary"><Link2 size={10} aria-hidden="true" /> {r.activeShareCount} active link{r.activeShareCount === 1 ? '' : 's'}</span>
                 )}
               </div>
-              <div className={styles.reportMeta} title={r.config.sections.map((s) => SECTION_META[s]?.label).join(', ')}>
+              <div className="flex justify-between text-xs text-text-tertiary mt-auto" title={r.config.sections.map((s) => SECTION_META[s]?.label).join(', ')}>
                 <span>{r.ownerName ?? 'Unknown'}</span>
                 <span>Updated {formatDistanceToNow(new Date(r.updatedAt), { addSuffix: true })}</span>
               </div>

@@ -21,22 +21,31 @@ export interface CreateDepartmentPayload {
   utilityIds?: string[];
 }
 
+/** Postgres bigint SLA columns arrive as strings — normalise to numbers for the UI. */
+function toDepartment(d: Department): Department {
+  return {
+    ...d,
+    sla: { responseTimeMs: Number(d.sla?.responseTimeMs ?? 0), resolutionTimeMs: Number(d.sla?.resolutionTimeMs ?? 0) },
+    requestTypes: d.requestTypes?.map((rt) => ({
+      ...rt,
+      sla: { responseTimeMs: Number(rt.sla?.responseTimeMs ?? 0), resolutionTimeMs: Number(rt.sla?.resolutionTimeMs ?? 0) },
+    })),
+  };
+}
+
 export const departmentsApi = {
   list: async (params?: { page?: number; limit?: number; search?: string }): Promise<PaginatedResponse<Department>> => {
-    return apiGet<PaginatedResponse<Department>>('/departments', { params });
+    const res = await apiGet<PaginatedResponse<Department>>('/departments', { params });
+    return { ...res, data: res.data.map(toDepartment) };
   },
 
-  get: async (id: string): Promise<Department> => {
-    return apiGet<Department>(`/departments/${id}`);
-  },
+  get: async (id: string): Promise<Department> => toDepartment(await apiGet<Department>(`/departments/${id}`)),
 
-  create: async (payload: CreateDepartmentPayload): Promise<Department> => {
-    return apiPost<Department>('/departments', payload);
-  },
+  create: async (payload: CreateDepartmentPayload): Promise<Department> =>
+    toDepartment(await apiPost<Department>('/departments', payload)),
 
-  update: async (id: string, payload: Partial<Omit<CreateDepartmentPayload, 'requestTypes'>>): Promise<Department> => {
-    return apiPatch<Department>(`/departments/${id}`, payload);
-  },
+  update: async (id: string, payload: Partial<Omit<CreateDepartmentPayload, 'requestTypes'>>): Promise<Department> =>
+    toDepartment(await apiPatch<Department>(`/departments/${id}`, payload)),
 
   remove: async (id: string): Promise<void> => {
     await apiDelete(`/departments/${id}`);

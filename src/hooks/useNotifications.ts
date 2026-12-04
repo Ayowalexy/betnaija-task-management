@@ -1,54 +1,89 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useEffect } from 'react';
+import { create } from 'zustand';
 import type { Notification } from '../types/index';
 import { notificationsApi } from '../api/notifications';
 import { useAuthStore } from '../store/authStore';
 
-export function useNotifications() {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  // Analysts get no notifications (insights-only role) — don't poll or open a stream for them.
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated && s.currentUser?.role !== 'analyst');
-  const esRef = useRef<EventSource | null>(null);
+interface NotificationState {
+  notifications: Notification[];
+  unreadCount: number;
+  refresh: () => Promise<void>;
+}
 
-  const fetch = useCallback(async () => {
-    if (!isAuthenticated) return;
+/**
+ * One shared notification feed for the whole app: a single fetch + a single SSE stream no
+ * matter how many components (sidebar, topbar, …) read the unread count. Separate streams per
+ * component would eat the browser's per-host connection limit and stall API requests.
+ */
+const useNotificationStore = create<NotificationState>((set) => ({
+  notifications: [],
+  unreadCount: 0,
+  refresh: async () => {
     try {
       const res = await notificationsApi.list({ limit: 50 });
-      setNotifications(res.data);
-      setUnreadCount(res.unreadCount ?? res.data.filter((n) => !n.isRead).length);
-    } catch { /* silent */ }
-  }, [isAuthenticated]);
+      set({ notifications: res.data, unreadCount: res.unreadCount ?? res.data.filter((n) => !n.isRead).length });
+    } catch {
+      /* silent — the badge just keeps its last value */
+    }
+  },
+}));
+
+let subscribers = 0;
+let stream: EventSource | null = null;
+let retry: ReturnType<typeof setTimeout> | undefined;
+
+function connect(): void {
+  if (subscribers === 0 || stream) return;
+  const es = notificationsApi.createSSEConnection();
+  stream = es;
+  es.addEventListener('notification', (e) => {
+    const notif: Notification = JSON.parse((e as MessageEvent).data);
+    useNotificationStore.setState((s) => ({
+      notifications: [notif, ...s.notifications],
+      unreadCount: s.unreadCount + (notif.isRead ? 0 : 1),
+    }));
+  });
+  es.onerror = () => {
+    es.close();
+    if (stream === es) stream = null;
+    clearTimeout(retry);
+    retry = setTimeout(connect, 5000); // reconnect after 5s (picks up a refreshed token)
+  };
+}
+
+function disconnect(): void {
+  clearTimeout(retry);
+  stream?.close();
+  stream = null;
+}
+
+const onChanged = () => void useNotificationStore.getState().refresh();
+
+export function useNotifications() {
+  // Analysts get no notifications (insights-only role) — don't poll or open a stream for them.
+  const enabled = useAuthStore((s) => s.isAuthenticated && s.currentUser?.role !== 'analyst');
+  const userId = useAuthStore((s) => s.currentUser?.id);
+  const notifications = useNotificationStore((s) => s.notifications);
+  const unreadCount = useNotificationStore((s) => s.unreadCount);
+  const refresh = useNotificationStore((s) => s.refresh);
 
   useEffect(() => {
-    fetch();
-  }, [fetch]);
-
-  // SSE for live updates
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    let disposed = false;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    const connect = () => {
-      if (disposed) return;
-      const es = notificationsApi.createSSEConnection();
-      esRef.current = es;
-      es.addEventListener('notification', (e) => {
-        const notif: Notification = JSON.parse((e as MessageEvent).data);
-        setNotifications((prev) => [notif, ...prev]);
-        setUnreadCount((c) => c + 1);
-      });
-      es.onerror = () => {
-        es.close();
-        retry = setTimeout(connect, 5000); // reconnect after 5s
-      };
-    };
-    connect();
+    if (!enabled) return;
+    subscribers += 1;
+    if (subscribers === 1) {
+      void useNotificationStore.getState().refresh();
+      connect();
+      window.addEventListener('flowdesk:notifications-changed', onChanged);
+    }
     return () => {
-      disposed = true;
-      clearTimeout(retry);
-      esRef.current?.close();
+      subscribers -= 1;
+      if (subscribers === 0) {
+        disconnect();
+        window.removeEventListener('flowdesk:notifications-changed', onChanged);
+        useNotificationStore.setState({ notifications: [], unreadCount: 0 });
+      }
     };
-  }, [isAuthenticated]);
+  }, [enabled, userId]);
 
-  return { notifications, unreadCount, refresh: fetch };
+  return { notifications, unreadCount, refresh };
 }

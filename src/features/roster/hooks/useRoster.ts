@@ -1,7 +1,8 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
-import { startOfWeek, endOfWeek, addWeeks, format } from 'date-fns';
-import type { Shift, User } from '@/types/index';
-import { rosterApi } from '@/api/roster';
+import { useState, useCallback, useMemo } from 'react';
+import { startOfWeek, endOfWeek, addWeeks, parseISO, isWithinInterval } from 'date-fns';
+import type { Shift } from '../../../types/index';
+import { useRosterStore } from '../../../store/rosterStore';
+import { getUserById } from '../../../mocks/users';
 import type { ShiftBlock } from '../types';
 
 interface UseRosterReturn {
@@ -11,20 +12,21 @@ interface UseRosterReturn {
   nextWeek: () => void;
   prevWeek: () => void;
   getWeekShifts: (date: Date) => Shift[];
-  addShift: (shift: Omit<Shift, 'id'>) => Promise<void>;
-  deleteShift: (id: string) => Promise<void>;
+  addShift: (shift: Omit<Shift, 'id'>) => void;
+  deleteShift: (id: string) => void;
   currentWeekShifts: ShiftBlock[];
-  loading: boolean;
-  reload: () => void;
 }
 
 export function useRoster(departmentId: string): UseRosterReturn {
-  const [shifts, setShifts] = useState<Shift[]>([]);
+  const shifts = useRosterStore((s) => s.shifts);
+  const storeAdd = useRosterStore((s) => s.addShift);
+  const storeDelete = useRosterStore((s) => s.deleteShift);
   const [weekOffset, setWeekOffset] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [nonce, setNonce] = useState(0);
 
-  const baseDate = useMemo(() => addWeeks(new Date(), weekOffset), [weekOffset]);
+  const baseDate = useMemo(() => {
+    const base = new Date(2026, 5, 26); // June 26 2026
+    return addWeeks(base, weekOffset);
+  }, [weekOffset]);
 
   const weekStart = useMemo(
     () => startOfWeek(baseDate, { weekStartsOn: 1 }),
@@ -65,43 +67,25 @@ export function useRoster(departmentId: string): UseRosterReturn {
 
   const currentWeekShifts = useMemo<ShiftBlock[]>(() => {
     const weekShifts = getWeekShifts(baseDate);
-    return weekShifts.map((shift) => {
-      // GET /roster already enriches each shift with userName/userInitials/userColor —
-      // build a display-only user stub from those instead of a separate users fetch.
-      const displayName = shift.userName ?? shift.userId;
-      const user: User = {
-        id: shift.userId,
-        name: displayName,
-        email: '',
-        role: 'team_member',
-        departmentId: shift.departmentId,
-        status: 'active',
-        avatarInitials: shift.userInitials ?? displayName.slice(0, 2).toUpperCase(),
-        avatarColor: shift.userColor ?? '#4F6EF7',
-        joinDate: '',
-        lastLogin: null,
-        isOnline: false,
-        isFirstLogin: false,
-        notificationPrefs: { email: true, teams: false, whatsapp: false },
-      };
-      return { shift, user };
-    });
+    return weekShifts
+      .map((shift) => {
+        const user = getUserById(shift.userId);
+        if (!user) return null;
+        return { shift, user };
+      })
+      .filter((s): s is ShiftBlock => s !== null);
   }, [getWeekShifts, baseDate]);
 
-  const addShift = useCallback(async (shiftData: Omit<Shift, 'id'>) => {
-    const created = await rosterApi.create(shiftData);
-    setShifts((prev) => [...prev, created]);
-  }, []);
+  const addShift = useCallback((shiftData: Omit<Shift, 'id'>) => {
+    storeAdd(shiftData);
+  }, [storeAdd]);
 
-  const deleteShift = useCallback(async (id: string) => {
-    await rosterApi.remove(id);
-    setShifts((prev) => prev.filter((s) => s.id !== id));
-  }, []);
+  const deleteShift = useCallback((id: string) => {
+    storeDelete(id);
+  }, [storeDelete]);
 
   const nextWeek = useCallback(() => setWeekOffset((o) => o + 1), []);
   const prevWeek = useCallback(() => setWeekOffset((o) => o - 1), []);
 
-  const reload = useCallback(() => setNonce((n) => n + 1), []);
-
-  return { shifts, weekStart, weekEnd, nextWeek, prevWeek, getWeekShifts, addShift, deleteShift, currentWeekShifts, loading, reload };
+  return { shifts, weekStart, weekEnd, nextWeek, prevWeek, getWeekShifts, addShift, deleteShift, currentWeekShifts };
 }

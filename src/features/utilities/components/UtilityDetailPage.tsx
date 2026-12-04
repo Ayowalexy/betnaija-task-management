@@ -17,7 +17,6 @@ import { useToast } from '@/hooks/useToast.js';
 import { useModal } from '@/hooks/useModal.js';
 import type { CalendarProvider, CalendarSyncMode, Utility } from '@/types/index.js';
 import { calendarProviderOptions, calendarSyncModeOptions } from '../schemas.js';
-import styles from './UtilityDetailPage.module.css';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -224,26 +223,26 @@ export function UtilityDetailPage(): ReactElement {
   return (
     <PageWrapper title={utility.name} subtitle={utility.description}>
       {/* Info bar */}
-      <div className={styles.infoBar}>
-        <div className={styles.infoBarItem}>
+      <div className="flex items-center flex-wrap gap-4 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm) mb-5">
+        <div className="flex items-center gap-2">
           <Badge variant={utility.status === 'active' ? 'success' : 'default'} size="sm" dot>
             {utility.status}
           </Badge>
         </div>
 
-        <span className={styles.infoBarDivider} aria-hidden="true" />
+        <span className="w-px h-5 bg-border-default shrink-0" aria-hidden="true" />
 
-        <div className={styles.infoBarItem}>
-          <span className={styles.infoBarCount}>
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1 text-sm font-medium text-text-secondary">
             <ListChecks size={14} />
             <strong>{utility.options.length}</strong> options
           </span>
         </div>
 
-        <span className={styles.infoBarDivider} aria-hidden="true" />
+        <span className="w-px h-5 bg-border-default shrink-0" aria-hidden="true" />
 
-        <div className={styles.infoBarItem}>
-          <span className={styles.infoBarCount}>
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1 text-sm font-medium text-text-secondary">
             {isSynced ? <CalendarCheck2 size={14} /> : <CalendarOff size={14} />}
             {isSynced ? 'Calendar synced' : 'No calendar integration'}
           </span>
@@ -251,16 +250,16 @@ export function UtilityDetailPage(): ReactElement {
       </div>
 
       {/* Tabs */}
-      <div className={styles.tabsWrap}>
+      <div className="mb-6">
         <Tabs tabs={TABS} activeTab={activeTab} onChange={setActiveTab} />
       </div>
 
       {/* ── Overview tab ─────────────────────────── */}
       {activeTab === 'overview' && (
-        <div className={styles.section}>
-          <div className={styles.card}>
-            <h3 className={styles.cardTitle}>Description</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+        <div className="flex flex-col gap-6">
+          <div className="bg-bg-elevated border border-border-default rounded-lg p-5">
+            <h3 className="text-base font-semibold text-text-primary border-b border-b-border-default mb-4 pb-4">Description</h3>
+            <div className="flex flex-col gap-3">
               <Textarea
                 label=""
                 rows={3}
@@ -276,21 +275,21 @@ export function UtilityDetailPage(): ReactElement {
             </div>
           </div>
 
-          <div className={styles.card}>
-            <h3 className={styles.cardTitle}>Calendar Integration</h3>
+          <div className="bg-bg-elevated border border-border-default rounded-lg p-5">
+            <h3 className="text-base font-semibold text-text-primary border-b border-b-border-default mb-4 pb-4">Calendar Integration</h3>
             {isSynced ? (
-              <div className={styles.calendarSummary}>
-                <div className={styles.calendarSummaryRow}>
-                  <span className={styles.calendarSummaryLabel}>Provider</span>
-                  <span className={styles.calendarSummaryValue}>{providerLabel(utility.calendar.provider)}</span>
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">Provider</span>
+                  <span className="text-sm font-semibold text-text-primary">{providerLabel(utility.calendar.provider)}</span>
                 </div>
-                <div className={styles.calendarSummaryRow}>
-                  <span className={styles.calendarSummaryLabel}>Calendar Address</span>
-                  <span className={styles.calendarSummaryValue}>{utility.calendar.calendarAddress}</span>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">Calendar Address</span>
+                  <span className="text-sm font-semibold text-text-primary">{utility.calendar.calendarAddress}</span>
                 </div>
-                <div className={styles.calendarSummaryRow}>
-                  <span className={styles.calendarSummaryLabel}>Sync Behavior</span>
-                  <span className={styles.calendarSummaryValue}>{syncModeLabel(utility.calendar.syncMode)}</span>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">Sync Behavior</span>
+                  <span className="text-sm font-semibold text-text-primary">{syncModeLabel(utility.calendar.syncMode)}</span>
                 </div>
               </div>
             ) : (
@@ -305,17 +304,17 @@ export function UtilityDetailPage(): ReactElement {
 
       {/* ── Options tab ───────────────────────────── */}
       {activeTab === 'options' && (
-        <div className={styles.section}>
-          <div className={styles.sectionHeader}>
-            <h3 className={styles.sectionTitle}>
+        <div className="flex flex-col gap-6">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <h3 className="text-base font-semibold text-text-primary m-0">
               Options
-              <span style={{ color: 'var(--color-text-tertiary)', fontWeight: 'var(--font-weight-normal)', marginLeft: 'var(--space-2)' }}>
+              <span className="text-text-tertiary font-normal ml-2">
                 ({utility.options.length})
               </span>
             </h3>
           </div>
 
-          <div className={styles.addOptionRow}>
+          <div className="grid grid-cols-[1fr_auto] gap-3 items-end [@media(max-width:600px)]:grid-cols-[1fr]">
             <Input
               placeholder="e.g. Meeting Room 4"
               value={newOption.name}
@@ -332,16 +331,16 @@ export function UtilityDetailPage(): ReactElement {
             </Button>
           </div>
 
-          <div className={styles.optionList}>
+          <div className="flex flex-col gap-3">
             {utility.options.length === 0 ? (
               <EmptyState title="No options yet" description="Add at least one option requesters can choose from." />
             ) : (
               utility.options.map((option) => (
-                <div key={option.id} className={styles.optionRow}>
-                  <span className={styles.optionName}>{option.name}</span>
+                <div key={option.id} className="flex items-center justify-between gap-3 py-3 px-4 bg-bg-elevated border border-border-default rounded-md transition-[border-color,box-shadow] duration-150 ease-ui hover:border-border-strong hover:shadow-(--shadow-sm)">
+                  <span className="text-sm font-medium text-text-primary">{option.name}</span>
                   <button
                     type="button"
-                    className={styles.removeBtn}
+                    className="bg-transparent border-0 cursor-pointer text-text-tertiary p-2 rounded-sm flex items-center justify-center transition-colors duration-150 ease-ui leading-[0] hover:text-error hover:bg-error-bg"
                     onClick={() => setRemoveOptionId(option.id)}
                     aria-label={`Remove ${option.name}`}
                   >
@@ -356,11 +355,11 @@ export function UtilityDetailPage(): ReactElement {
 
       {/* ── Settings tab ──────────────────────────── */}
       {activeTab === 'settings' && (
-        <div className={styles.section}>
-          <div className={styles.card}>
-            <h3 className={styles.cardTitle}>Status</h3>
-            <div className={styles.statusRow}>
-              <p className={styles.statusDesc}>
+        <div className="flex flex-col gap-6">
+          <div className="bg-bg-elevated border border-border-default rounded-lg p-5">
+            <h3 className="text-base font-semibold text-text-primary border-b border-b-border-default mb-4 pb-4">Status</h3>
+            <div className="flex items-center justify-between gap-4">
+              <p className="text-sm text-text-secondary m-0">
                 {utility.status === 'active'
                   ? 'This utility is active and can be requested by staff.'
                   : 'This utility is inactive and hidden from requesters.'}
@@ -371,9 +370,9 @@ export function UtilityDetailPage(): ReactElement {
             </div>
           </div>
 
-          <div className={styles.card}>
-            <h3 className={styles.cardTitle}>Calendar Integration</h3>
-            <div className={styles.calendarSettings}>
+          <div className="bg-bg-elevated border border-border-default rounded-lg p-5">
+            <h3 className="text-base font-semibold text-text-primary border-b border-b-border-default mb-4 pb-4">Calendar Integration</h3>
+            <div className="flex flex-col gap-4">
               <Checkbox
                 label="Enable calendar integration"
                 checked={effectiveCalendarEnabled}
@@ -381,7 +380,7 @@ export function UtilityDetailPage(): ReactElement {
               />
 
               {effectiveCalendarEnabled && (
-                <div className={styles.calendarFields}>
+                <div className="flex flex-col gap-4 p-4 border border-border-default rounded-md bg-bg-subtle">
                   <Select
                     label="Calendar Provider"
                     placeholder={providerLabel(utility.calendar.provider)}
@@ -419,10 +418,10 @@ export function UtilityDetailPage(): ReactElement {
             </div>
           </div>
 
-          <div className={styles.dangerZone}>
-            <div className={styles.dangerBody}>
-              <h3 className={styles.dangerTitle}>Danger Zone</h3>
-              <p className={styles.dangerDesc}>
+          <div className="bg-bg-elevated border border-error-border rounded-lg p-5 flex items-start gap-4">
+            <div className="flex-1">
+              <h3 className="text-base font-semibold text-error mb-1">Danger Zone</h3>
+              <p className="text-sm text-text-secondary m-0">
                 Deleting this utility is permanent and cannot be undone. All options and calendar
                 configuration will be lost.
               </p>

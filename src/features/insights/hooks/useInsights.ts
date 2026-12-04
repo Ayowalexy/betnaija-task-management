@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { insightsApi } from '@/api/insights';
-import type { InsightFilters, InsightsData } from '@/api/insights';
+import { insightsApi } from '@/services/insights';
+import type { InsightFilters, InsightsData } from '@/services/insights';
 import { isQueryable } from '../filterParams';
 
 interface State {

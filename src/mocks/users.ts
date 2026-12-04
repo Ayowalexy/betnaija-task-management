@@ -181,6 +181,21 @@ export const USERS: User[] = [
     isFirstLogin: false,
     notificationPrefs: { email: true, teams: true, whatsapp: false },
   },
+  {
+    id: 'u13',
+    name: 'Folake Adebayo',
+    email: 'folake.adebayo@flowdesk.io',
+    role: 'analyst',
+    departmentId: null,
+    status: 'active',
+    avatarInitials: 'FA',
+    avatarColor: '#0ea5e9',
+    joinDate: '2026-02-01T09:00:00.000Z',
+    lastLogin: '2026-06-26T09:30:00.000Z',
+    isOnline: true,
+    isFirstLogin: false,
+    notificationPrefs: { email: true, teams: false, whatsapp: false },
+  },
 ];
 
 export const getUserById = (id: string): User | undefined =>

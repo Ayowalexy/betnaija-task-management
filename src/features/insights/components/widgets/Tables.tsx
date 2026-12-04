@@ -1,8 +1,8 @@
+import { cn } from '@/lib/cn';
 import type { ReactElement } from 'react';
-import type { AgentRow, BreachRow, DepartmentRow, RequestorRow, RequestTypeRow, TransferRow } from '@/api/insights';
+import type { AgentRow, BreachRow, DepartmentRow, RequestorRow, RequestTypeRow, TransferRow } from '@/services/insights';
 import { fmtHours, fmtNumber, humanize } from '../../format';
 import { BarCell, Card, CompliancePill, Empty } from './Card';
-import styles from '../Insights.module.css';
 
 export function DepartmentTable({ data }: { data: DepartmentRow[] }): ReactElement {
   const max = Math.max(0, ...data.map((d) => d.created));
@@ -11,33 +11,33 @@ export function DepartmentTable({ data }: { data: DepartmentRow[] }): ReactEleme
       {!data.length ? (
         <Empty />
       ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
+        <div className="overflow-x-auto my-0 -mx-2">
+          <table className="w-full border-collapse text-sm tabular-nums [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:text-text-secondary [&_th]:p-2 [&_th]:border-b [&_th]:border-b-border-default [&_th]:whitespace-nowrap [&_td]:p-2 [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:text-text-primary [&_td]:align-middle [&_tr:last-child_td]:border-b-0">
             <thead>
               <tr>
                 <th>Department</th>
                 <th>Created</th>
-                <th className={styles.num}>Resolved</th>
-                <th className={styles.num}>Open now</th>
-                <th className={styles.num}>Breached</th>
-                <th className={styles.num}>Escalated</th>
-                <th className={styles.num}>Rejected</th>
-                <th className={styles.num}>Avg resolution</th>
-                <th className={styles.num}>SLA compliance</th>
+                <th className="text-right! whitespace-nowrap">Resolved</th>
+                <th className="text-right! whitespace-nowrap">Open now</th>
+                <th className="text-right! whitespace-nowrap">Breached</th>
+                <th className="text-right! whitespace-nowrap">Escalated</th>
+                <th className="text-right! whitespace-nowrap">Rejected</th>
+                <th className="text-right! whitespace-nowrap">Avg resolution</th>
+                <th className="text-right! whitespace-nowrap">SLA compliance</th>
               </tr>
             </thead>
             <tbody>
               {data.map((d) => (
                 <tr key={d.departmentId}>
-                  <td className={styles.strong}>{d.department}</td>
+                  <td className="font-semibold">{d.department}</td>
                   <td><BarCell value={d.created} max={max} label={fmtNumber(d.created)} /></td>
-                  <td className={styles.num}>{fmtNumber(d.resolved)}</td>
-                  <td className={styles.num}>{fmtNumber(d.open)}</td>
-                  <td className={styles.num}>{fmtNumber(d.breached)}</td>
-                  <td className={styles.num}>{fmtNumber(d.escalated)}</td>
-                  <td className={styles.num}>{fmtNumber(d.rejected)}</td>
-                  <td className={styles.num}>{fmtHours(d.avgResolutionHours)}</td>
-                  <td className={styles.num}><CompliancePill value={d.complianceRate} /></td>
+                  <td className="text-right! whitespace-nowrap">{fmtNumber(d.resolved)}</td>
+                  <td className="text-right! whitespace-nowrap">{fmtNumber(d.open)}</td>
+                  <td className="text-right! whitespace-nowrap">{fmtNumber(d.breached)}</td>
+                  <td className="text-right! whitespace-nowrap">{fmtNumber(d.escalated)}</td>
+                  <td className="text-right! whitespace-nowrap">{fmtNumber(d.rejected)}</td>
+                  <td className="text-right! whitespace-nowrap">{fmtHours(d.avgResolutionHours)}</td>
+                  <td className="text-right! whitespace-nowrap"><CompliancePill value={d.complianceRate} /></td>
                 </tr>
               ))}
             </tbody>
@@ -55,25 +55,25 @@ export function RequestTypeTable({ data, showDepartment }: { data: RequestTypeRo
       {!data.length ? (
         <Empty />
       ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
+        <div className="overflow-x-auto my-0 -mx-2">
+          <table className="w-full border-collapse text-sm tabular-nums [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:text-text-secondary [&_th]:p-2 [&_th]:border-b [&_th]:border-b-border-default [&_th]:whitespace-nowrap [&_td]:p-2 [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:text-text-primary [&_td]:align-middle [&_tr:last-child_td]:border-b-0">
             <thead>
               <tr>
                 <th>Request type</th>
                 {showDepartment && <th>Department</th>}
                 <th>Tickets</th>
-                <th className={styles.num}>Breached</th>
-                <th className={styles.num}>Avg resolution</th>
+                <th className="text-right! whitespace-nowrap">Breached</th>
+                <th className="text-right! whitespace-nowrap">Avg resolution</th>
               </tr>
             </thead>
             <tbody>
               {data.map((r) => (
                 <tr key={`${r.requestTypeId ?? r.requestType}-${r.department}`}>
-                  <td className={styles.strong}>{r.requestType}</td>
-                  {showDepartment && <td className={styles.muted}>{r.department ?? '—'}</td>}
+                  <td className="font-semibold">{r.requestType}</td>
+                  {showDepartment && <td className="text-text-secondary">{r.department ?? '—'}</td>}
                   <td><BarCell value={r.count} max={max} label={fmtNumber(r.count)} /></td>
-                  <td className={styles.num}>{fmtNumber(r.breached)}</td>
-                  <td className={styles.num}>{fmtHours(r.avgResolutionHours)}</td>
+                  <td className="text-right! whitespace-nowrap">{fmtNumber(r.breached)}</td>
+                  <td className="text-right! whitespace-nowrap">{fmtHours(r.avgResolutionHours)}</td>
                 </tr>
               ))}
             </tbody>
@@ -91,31 +91,31 @@ export function AgentTable({ data, title }: { data: AgentRow[]; title: string })
       {!data.length ? (
         <Empty>No assigned tickets in this period.</Empty>
       ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
+        <div className="overflow-x-auto my-0 -mx-2">
+          <table className="w-full border-collapse text-sm tabular-nums [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:text-text-secondary [&_th]:p-2 [&_th]:border-b [&_th]:border-b-border-default [&_th]:whitespace-nowrap [&_td]:p-2 [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:text-text-primary [&_td]:align-middle [&_tr:last-child_td]:border-b-0">
             <thead>
               <tr>
                 <th>Assignee</th>
                 <th>Department</th>
-                <th className={styles.num}>Assigned</th>
+                <th className="text-right! whitespace-nowrap">Assigned</th>
                 <th>Resolved</th>
-                <th className={styles.num}>Open now</th>
-                <th className={styles.num}>Breached</th>
-                <th className={styles.num}>Avg resolution</th>
-                <th className={styles.num}>SLA</th>
+                <th className="text-right! whitespace-nowrap">Open now</th>
+                <th className="text-right! whitespace-nowrap">Breached</th>
+                <th className="text-right! whitespace-nowrap">Avg resolution</th>
+                <th className="text-right! whitespace-nowrap">SLA</th>
               </tr>
             </thead>
             <tbody>
               {data.map((a) => (
                 <tr key={a.userId}>
-                  <td className={styles.strong}>{a.name}</td>
-                  <td className={styles.muted}>{a.department ?? '—'}</td>
-                  <td className={styles.num}>{fmtNumber(a.assigned)}</td>
+                  <td className="font-semibold">{a.name}</td>
+                  <td className="text-text-secondary">{a.department ?? '—'}</td>
+                  <td className="text-right! whitespace-nowrap">{fmtNumber(a.assigned)}</td>
                   <td><BarCell value={a.resolved} max={max} label={fmtNumber(a.resolved)} /></td>
-                  <td className={styles.num}>{fmtNumber(a.open)}</td>
-                  <td className={styles.num}>{fmtNumber(a.breached)}</td>
-                  <td className={styles.num}>{fmtHours(a.avgResolutionHours)}</td>
-                  <td className={styles.num}><CompliancePill value={a.complianceRate} /></td>
+                  <td className="text-right! whitespace-nowrap">{fmtNumber(a.open)}</td>
+                  <td className="text-right! whitespace-nowrap">{fmtNumber(a.breached)}</td>
+                  <td className="text-right! whitespace-nowrap">{fmtHours(a.avgResolutionHours)}</td>
+                  <td className="text-right! whitespace-nowrap"><CompliancePill value={a.complianceRate} /></td>
                 </tr>
               ))}
             </tbody>
@@ -133,16 +133,16 @@ export function RequestorTable({ data }: { data: RequestorRow[] }): ReactElement
       {!data.length ? (
         <Empty />
       ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
+        <div className="overflow-x-auto my-0 -mx-2">
+          <table className="w-full border-collapse text-sm tabular-nums [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:text-text-secondary [&_th]:p-2 [&_th]:border-b [&_th]:border-b-border-default [&_th]:whitespace-nowrap [&_td]:p-2 [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:text-text-primary [&_td]:align-middle [&_tr:last-child_td]:border-b-0">
             <thead>
               <tr><th>Name</th><th>Department</th><th>Tickets</th></tr>
             </thead>
             <tbody>
               {data.map((r) => (
                 <tr key={r.userId}>
-                  <td className={styles.strong}>{r.name}</td>
-                  <td className={styles.muted}>{r.department ?? '—'}</td>
+                  <td className="font-semibold">{r.name}</td>
+                  <td className="text-text-secondary">{r.department ?? '—'}</td>
                   <td><BarCell value={r.ticketCount} max={max} label={fmtNumber(r.ticketCount)} /></td>
                 </tr>
               ))}
@@ -161,8 +161,8 @@ export function TransfersTable({ data }: { data: TransferRow[] }): ReactElement 
       {!data.length ? (
         <Empty>No transfers in this period.</Empty>
       ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
+        <div className="overflow-x-auto my-0 -mx-2">
+          <table className="w-full border-collapse text-sm tabular-nums [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:text-text-secondary [&_th]:p-2 [&_th]:border-b [&_th]:border-b-border-default [&_th]:whitespace-nowrap [&_td]:p-2 [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:text-text-primary [&_td]:align-middle [&_tr:last-child_td]:border-b-0">
             <thead>
               <tr><th>From</th><th>To</th><th>Transfers</th></tr>
             </thead>
@@ -188,12 +188,12 @@ export function BreachesTable({ data, onOpen }: { data: BreachRow[]; onOpen?: (t
       {!data.length ? (
         <Empty>No SLA breaches in this period.</Empty>
       ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
+        <div className="overflow-x-auto my-0 -mx-2">
+          <table className="w-full border-collapse text-sm tabular-nums [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:text-text-secondary [&_th]:p-2 [&_th]:border-b [&_th]:border-b-border-default [&_th]:whitespace-nowrap [&_td]:p-2 [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:text-text-primary [&_td]:align-middle [&_tr:last-child_td]:border-b-0">
             <thead>
               <tr>
                 <th>Ticket</th><th>Department</th><th>Assignee</th><th>Priority</th><th>Status</th>
-                <th className={styles.num}>Over by</th>
+                <th className="text-right! whitespace-nowrap">Over by</th>
               </tr>
             </thead>
             <tbody>
@@ -201,16 +201,16 @@ export function BreachesTable({ data, onOpen }: { data: BreachRow[]; onOpen?: (t
                 <tr key={b.ticketId}>
                   <td>
                     {onOpen ? (
-                      <button type="button" className={styles.link} onClick={() => onOpen(b.ticketId)}>{b.title}</button>
+                      <button type="button" className="bg-transparent border-0 p-0 text-primary [font:inherit] cursor-pointer text-left hover:underline" onClick={() => onOpen(b.ticketId)}>{b.title}</button>
                     ) : (
                       b.title
                     )}
                   </td>
-                  <td className={styles.muted}>{b.department}</td>
-                  <td className={styles.muted}>{b.assignee ?? 'Unassigned'}</td>
+                  <td className="text-text-secondary">{b.department}</td>
+                  <td className="text-text-secondary">{b.assignee ?? 'Unassigned'}</td>
                   <td>{humanize(b.priority)}</td>
                   <td>{humanize(b.status)}</td>
-                  <td className={`${styles.num} ${styles.strong}`}>{fmtHours(b.hoursOverdue)}</td>
+                  <td className={cn('text-right! whitespace-nowrap', 'font-semibold')}>{fmtHours(b.hoursOverdue)}</td>
                 </tr>
               ))}
             </tbody>

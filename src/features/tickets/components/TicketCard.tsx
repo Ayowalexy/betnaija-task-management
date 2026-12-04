@@ -5,7 +5,6 @@ import { Avatar } from '@/components/ui/index';
 import { SLACountdown } from '@/components/shared/SLACountdown';
 import { TicketStatusBadge } from './TicketStatusBadge';
 import { TicketPriorityBadge } from './TicketPriorityBadge';
-import styles from './TicketCard.module.css';
 
 interface TicketCardProps {
   ticket: Ticket;
@@ -22,45 +21,43 @@ export function TicketCard({ ticket, onClick }: TicketCardProps) {
 
   return (
     <article
-      className={styles.card}
+      className="bg-card-bg border border-card-border rounded-lg p-4 cursor-pointer transition-[box-shadow,transform,translate,scale,rotate] duration-150 ease-ui shadow-(--color-card-shadow) flex flex-col gap-3 hover:shadow-(--color-card-hover-shadow) hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-border-focus focus-visible:outline-offset-2"
       onClick={onClick}
       role="button"
       tabIndex={0}
       onKeyDown={handleKeyDown}
       aria-label={`Ticket ${ticket.id}: ${ticket.title}`}
     >
-      <div className={styles.header}>
-        <span className={styles.idChip}>#{ticket.id.slice(0, 8).toUpperCase()}</span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-text-tertiary bg-bg-subtle rounded-sm py-0.5 px-2 font-mono tracking-wide">#{ticket.id.slice(0, 8).toUpperCase()}</span>
         <TicketStatusBadge status={ticket.status} ticketId={ticket.id} readOnly />
       </div>
-      <h3 className={styles.title} title={ticket.title}>{truncatedTitle}</h3>
-      <div className={styles.meta}>
+      <h3 className="text-sm font-semibold text-text-primary m-0 leading-snug overflow-hidden line-clamp-2" title={ticket.title}>{truncatedTitle}</h3>
+      <div className="flex items-center gap-2 flex-wrap">
         <TicketPriorityBadge priority={ticket.priority} size="sm" />
-        {ticket.departmentName && (
-          <span className={styles.dept}>{ticket.departmentName}</span>
-        )}
+        {ticket.departmentName && <span className="text-xs text-text-tertiary py-0.5 px-2 bg-bg-subtle rounded-sm">{ticket.departmentName}</span>}
       </div>
-      <div className={styles.footer}>
-        <div className={styles.footerLeft}>
+      <div className="flex items-center justify-between gap-2 mt-auto">
+        <div className="flex items-center min-w-0">
           {ticket.assigneeName ? (
-            <div className={styles.assignee}>
+            <div className="flex items-center gap-2 min-w-0">
               <Avatar
                 initials={ticket.assigneeInitials ?? ticket.assigneeName.slice(0, 2).toUpperCase()}
                 color={ticket.assigneeColor ?? '#4F6EF7'}
                 size="xs"
                 name={ticket.assigneeName}
               />
-              <span className={styles.assigneeName}>{ticket.assigneeName}</span>
+              <span className="text-xs text-text-secondary whitespace-nowrap overflow-hidden text-ellipsis">{ticket.assigneeName}</span>
             </div>
           ) : (
-            <span className={styles.unassigned}>Unassigned</span>
+            <span className="text-xs text-text-disabled italic">Unassigned</span>
           )}
         </div>
-        <div className={styles.footerRight}>
+        <div className="flex items-center gap-2 shrink-0">
           {ticket.slaResolutionDeadline && (
             <SLACountdown deadline={ticket.slaResolutionDeadline} createdAt={ticket.createdAt} variant="pill" />
           )}
-          <span className={styles.date}>{format(new Date(ticket.createdAt), 'MMM d')}</span>
+          <span className="text-xs text-text-tertiary">{format(new Date(ticket.createdAt), 'MMM d')}</span>
         </div>
       </div>
     </article>

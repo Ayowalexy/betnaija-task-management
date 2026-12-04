@@ -1,15 +1,15 @@
+import { cn } from '@/lib/cn';
 import { useEffect, useRef, useState } from 'react';
 import type { DragEvent, ReactElement } from 'react';
 import { addDays, format, startOfWeek } from 'date-fns';
 import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Button, Modal } from '@/components/ui/index';
 import { useToast } from '@/hooks/useToast';
-import { usersApi } from '@/api/users';
-import { rosterApi } from '@/api/roster';
+import { usersApi } from '@/services/users';
+import { rosterApi } from '@/services/roster';
 import type { User } from '@/types/index';
 import { parseRosterRows, SAMPLE_HEADERS } from '../rosterImport';
 import type { ParsedShiftRow } from '../rosterImport';
-import styles from './RosterImportModal.module.css';
 
 interface Props {
   isOpen: boolean;
@@ -17,11 +17,13 @@ interface Props {
   departmentId: string;
   departmentName?: string;
   onImported: () => void;
+  /** Week the sample sheet is dated for (defaults to next week). */
+  sampleWeekStart?: Date;
 }
 
 const MAX_ROWS = 1000;
 
-export function RosterImportModal({ isOpen, onClose, departmentId, departmentName, onImported }: Props): ReactElement {
+export function RosterImportModal({ isOpen, onClose, departmentId, departmentName, onImported, sampleWeekStart }: Props): ReactElement {
   const { toast } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [members, setMembers] = useState<User[]>([]);
@@ -44,7 +46,7 @@ export function RosterImportModal({ isOpen, onClose, departmentId, departmentNam
   /** Sample pre-filled with this department's real people and next week's Monday–Friday. */
   async function downloadSample() {
     const XLSX = await import('xlsx');
-    const monday = startOfWeek(addDays(new Date(), 7), { weekStartsOn: 1 });
+    const monday = sampleWeekStart ?? startOfWeek(addDays(new Date(), 7), { weekStartsOn: 1 });
     const people = members.filter((m) => m.status === 'active').slice(0, 3);
     const examples = (people.length ? people : [{ email: 'jane.doe@bet9ja.com', name: 'Jane Doe' } as User]).flatMap((m, i) =>
       Array.from({ length: 5 }, (_, d) => ({
@@ -151,12 +153,12 @@ export function RosterImportModal({ isOpen, onClose, departmentId, departmentNam
         </>
       }
     >
-      <div className={styles.body}>
-        <div className={styles.sample}>
-          <FileSpreadsheet size={20} aria-hidden="true" className={styles.sampleIcon} />
-          <div className={styles.sampleText}>
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center gap-3 flex-wrap py-3 px-4 rounded-md bg-primary-subtle border border-primary-200">
+          <FileSpreadsheet size={20} aria-hidden="true" className="text-primary shrink-0" />
+          <div className="flex-1 min-w-50 flex flex-col gap-0.5 text-sm text-text-primary [&_span]:text-xs [&_span]:text-text-secondary">
             <strong>Start from the sample sheet</strong>
-            <span>Columns: {SAMPLE_HEADERS.join(' · ')}. Pre-filled with your team’s emails and next week’s dates.</span>
+            <span>Columns: {SAMPLE_HEADERS.join(' · ')}. Pre-filled with your team’s emails and the following week’s dates.</span>
           </div>
           <Button variant="outline" size="sm" leftIcon={<Download size={14} />} onClick={() => void downloadSample()}>
             Download sample
@@ -164,7 +166,7 @@ export function RosterImportModal({ isOpen, onClose, departmentId, departmentNam
         </div>
 
         <div
-          className={`${styles.dropZone} ${dragOver ? styles.dragOver : ''}`}
+          className={cn('flex flex-col items-center justify-center gap-1 py-8 px-4 border-2 border-dashed border-border-default rounded-lg cursor-pointer text-center transition-colors duration-100 ease-ui hover:border-primary hover:bg-primary-subtle hover:outline-none focus-visible:border-primary focus-visible:bg-primary-subtle focus-visible:outline-none', dragOver && 'border-primary bg-primary-subtle outline-none')}
           onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
           onDragLeave={() => setDragOver(false)}
           onDrop={onDrop}
@@ -173,9 +175,9 @@ export function RosterImportModal({ isOpen, onClose, departmentId, departmentNam
           role="button"
           tabIndex={0}
         >
-          <Upload size={28} aria-hidden="true" className={styles.dropIcon} />
-          <p className={styles.dropText}>{parsing ? 'Reading file…' : fileName ?? 'Drag your .xlsx / .csv here, or click to choose'}</p>
-          <p className={styles.dropHint}>Only the first sheet is read · up to {MAX_ROWS} rows</p>
+          <Upload size={28} aria-hidden="true" className="text-text-tertiary" />
+          <p className="m-0 text-sm font-medium text-text-primary">{parsing ? 'Reading file…' : fileName ?? 'Drag your .xlsx / .csv here, or click to choose'}</p>
+          <p className="m-0 text-xs text-text-tertiary">Only the first sheet is read · up to {MAX_ROWS} rows</p>
           <input
             ref={inputRef}
             type="file"
@@ -191,26 +193,26 @@ export function RosterImportModal({ isOpen, onClose, departmentId, departmentNam
 
         {rows.length > 0 && (
           <>
-            <div className={styles.summary}>
-              <span className={styles.ok}><CheckCircle2 size={14} aria-hidden="true" /> {valid.length} ready</span>
-              {invalid > 0 && <span className={styles.bad}><AlertCircle size={14} aria-hidden="true" /> {invalid} with problems (skipped)</span>}
+            <div className="flex gap-4 text-sm">
+              <span className="inline-flex items-center gap-1 text-success-text font-medium"><CheckCircle2 size={14} aria-hidden="true" /> {valid.length} ready</span>
+              {invalid > 0 && <span className="inline-flex items-center gap-1 text-error-text font-medium"><AlertCircle size={14} aria-hidden="true" /> {invalid} with problems (skipped)</span>}
             </div>
-            <div className={styles.tableWrap}>
-              <table className={styles.table}>
+            <div className="max-h-80 overflow-auto border border-border-default rounded-md">
+              <table className="w-full border-collapse text-sm [&_th]:sticky [&_th]:top-0 [&_th]:bg-bg-subtle [&_th]:text-left [&_th]:py-2 [&_th]:px-3 [&_th]:text-xs [&_th]:text-text-secondary [&_th]:border-b [&_th]:border-b-border-default [&_td]:py-2 [&_td]:px-3 [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:align-top">
                 <thead>
                   <tr><th>Row</th><th>Person</th><th>Date</th><th>Time</th><th>Status</th></tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={`${r.rowNumber}-${r.email}-${r.date}`} className={r.error ? styles.rowBad : undefined}>
-                      <td className={styles.muted}>{r.rowNumber}</td>
+                    <tr key={`${r.rowNumber}-${r.email}-${r.date}`} className={r.error ? 'bg-error-bg' : undefined}>
+                      <td className="text-text-tertiary text-xs">{r.rowNumber}</td>
                       <td>
                         <div>{r.name || '—'}</div>
-                        <div className={styles.muted}>{r.email || '—'}</div>
+                        <div className="text-text-tertiary text-xs">{r.email || '—'}</div>
                       </td>
                       <td>{r.date || '—'}</td>
                       <td>{r.startTime}–{r.endTime}</td>
-                      <td>{r.error ? <span className={styles.bad}>{r.error}</span> : <span className={styles.ok}>Ready</span>}</td>
+                      <td>{r.error ? <span className="inline-flex items-center gap-1 text-error-text font-medium">{r.error}</span> : <span className="inline-flex items-center gap-1 text-success-text font-medium">Ready</span>}</td>
                     </tr>
                   ))}
                 </tbody>

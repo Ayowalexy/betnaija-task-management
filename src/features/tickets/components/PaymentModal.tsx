@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/index';
 import { useToast } from '@/hooks/useToast';
-import styles from './PaymentModal.module.css';
+import { paymentsApi } from '@/api/payments';
 
 interface PaymentModalProps {
   isOpen: boolean;
   onClose: () => void;
   ticketId: string;
+  /** Called after a payment is recorded (e.g. to refresh the ticket). */
+  onCreated?: () => void;
 }
 
 const EMPTY_PAYMENT_FORM: { amount: string; description: string; method: 'bank_transfer' | 'paystack' } = {
@@ -16,7 +19,7 @@ const EMPTY_PAYMENT_FORM: { amount: string; description: string; method: 'bank_t
   method: 'bank_transfer',
 };
 
-export function PaymentModal({ isOpen, onClose, ticketId: _ticketId }: PaymentModalProps) {
+export function PaymentModal({ isOpen, onClose, ticketId, onCreated }: PaymentModalProps) {
   const [state, setState] = useState({ form: EMPTY_PAYMENT_FORM, submitting: false });
   const { form, submitting } = state;
   const { toast } = useToast();
@@ -26,15 +29,26 @@ export function PaymentModal({ isOpen, onClose, ticketId: _ticketId }: PaymentMo
     onClose();
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!form.amount || Number(form.amount) <= 0) return;
     setState((s) => ({ ...s, submitting: true }));
-    // Simulate async operation
-    await new Promise<void>((res) => setTimeout(res, 800));
-    toast({ type: 'success', message: 'Payment initiated successfully.' });
-    setState((s) => ({ ...s, submitting: false }));
-    handleClose();
+    try {
+      const { payment, authorizationUrl } = await paymentsApi.create({
+        ticketId,
+        amount: Number(form.amount),
+        method: form.method,
+        description: form.description.trim() || 'Ticket payment',
+      });
+      toast({ type: 'success', message: `Payment ${payment.reference} initiated.` });
+      // Paystack: hand the payer the hosted checkout in a new tab.
+      if (authorizationUrl) window.open(authorizationUrl, '_blank', 'noopener');
+      onCreated?.();
+      handleClose();
+    } catch (err) {
+      toast({ type: 'error', message: err instanceof Error ? err.message : 'Could not initiate the payment.' });
+      setState((s) => ({ ...s, submitting: false }));
+    }
   }
 
   const footer = (
@@ -48,13 +62,13 @@ export function PaymentModal({ isOpen, onClose, ticketId: _ticketId }: PaymentMo
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="Initiate Payment" size="sm" footer={footer}>
-      <form id="payment-form" onSubmit={handleSubmit} className={styles.form}>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="pay-amount">Amount (₦) *</label>
+      <form id="payment-form" onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <div className="flex flex-col gap-2">
+          <label className="text-sm font-medium text-text-primary" htmlFor="pay-amount">Amount (₦) *</label>
           <input
             id="pay-amount"
             type="number"
-            className={styles.input}
+            className="py-2 px-3 border border-border-default rounded-md text-sm bg-bg-elevated text-text-primary h-9.5 transition-colors duration-100 ease-ui focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
             value={form.amount}
             onChange={(e) => setState((s) => ({ ...s, form: { ...s.form, amount: e.target.value } }))}
             placeholder="0.00"
@@ -63,21 +77,21 @@ export function PaymentModal({ isOpen, onClose, ticketId: _ticketId }: PaymentMo
             required
           />
         </div>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor="pay-desc">Description</label>
+        <div className="flex flex-col gap-2">
+          <label className="text-sm font-medium text-text-primary" htmlFor="pay-desc">Description</label>
           <textarea
             id="pay-desc"
-            className={styles.textarea}
+            className="p-3 border border-border-default rounded-md text-sm font-[inherit] bg-bg-elevated text-text-primary resize-y transition-colors duration-100 ease-ui focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
             value={form.description}
             onChange={(e) => setState((s) => ({ ...s, form: { ...s.form, description: e.target.value } }))}
             placeholder="Payment description…"
             rows={2}
           />
         </div>
-        <div className={styles.field}>
-          <label className={styles.label}>Payment Method</label>
-          <div className={styles.methodGroup}>
-            <label className={styles.methodOption}>
+        <div className="flex flex-col gap-2">
+          <label className="text-sm font-medium text-text-primary">Payment Method</label>
+          <div className="flex gap-4">
+            <label className="flex items-center gap-2 text-sm text-text-secondary cursor-pointer">
               <input
                 type="radio"
                 name="method"
@@ -87,7 +101,7 @@ export function PaymentModal({ isOpen, onClose, ticketId: _ticketId }: PaymentMo
               />
               Bank Transfer
             </label>
-            <label className={styles.methodOption}>
+            <label className="flex items-center gap-2 text-sm text-text-secondary cursor-pointer">
               <input
                 type="radio"
                 name="method"
