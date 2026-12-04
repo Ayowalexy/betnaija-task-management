@@ -1,4 +1,5 @@
 import { cn } from '@/lib/cn';
+import ReactDOM from 'react-dom';
 import React from 'react';
 import { CheckCircle, XCircle, AlertTriangle, Info, X } from 'lucide-react';
 import type { Toast } from '../../types/index.js';
@@ -74,11 +75,14 @@ export function ToastContainer() {
   // Show at most MAX_VISIBLE, newest on top (rendered last = visually on top)
   const visible = toasts.slice(-MAX_VISIBLE);
 
-  return (
+  // Portaled to document.body (outside #root's stacking context, which the modal
+  // backdrop also escapes into) so toasts always paint above an open modal.
+  return ReactDOM.createPortal(
     <div className="fixed bottom-6 right-6 z-(--z-toast) flex flex-col gap-3 pointer-events-none w-90 max-w-[calc(100vw_-_var(--space-8))]" aria-label="Notifications" role="region">
       {visible.map((t) => (
         <ToastItem key={t.id} toast={t} onRemove={removeToast} />
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }

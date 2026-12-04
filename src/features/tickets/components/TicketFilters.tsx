@@ -5,11 +5,11 @@ import { Input } from '../../../components/ui/index';
 import { Checkbox } from '../../../components/ui/index';
 import { Button } from '../../../components/ui/index';
 
-const STATUSES: TicketStatus[] = ['open', 'in_progress', 'pending', 'transferred', 'escalated', 'resolved', 'defaulted', 'closed'];
+const STATUSES: TicketStatus[] = ['open', 'in_progress', 'pending', 'transferred', 'escalated', 'resolved', 'defaulted', 'closed', 'rejected'];
 const STATUS_LABELS: Record<TicketStatus, string> = {
   open: 'Open', in_progress: 'In Progress', pending: 'Pending',
   transferred: 'Transferred', escalated: 'Escalated', resolved: 'Resolved',
-  defaulted: 'Defaulted', closed: 'Closed',
+  defaulted: 'Defaulted', closed: 'Closed', rejected: 'Rejected',
 };
 const PRIORITIES: TicketPriority[] = ['low', 'medium', 'high', 'critical'];
 const PRIORITY_LABELS: Record<TicketPriority, string> = {

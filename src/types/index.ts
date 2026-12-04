@@ -13,7 +13,8 @@ export type TicketStatus =
   | 'defaulted'
   | 'escalated'
   | 'resolved'
-  | 'closed';
+  | 'closed'
+  | 'rejected';
 
 // Ticket priority (4 levels)
 export type TicketPriority = 'low' | 'medium' | 'high' | 'critical';
@@ -27,12 +28,19 @@ export type SLAStatus = 'safe' | 'warning' | 'critical' | 'breached';
 // Notification types
 export type NotificationType =
   | 'ticket_assigned'
+  | 'ticket_accepted'
+  | 'ticket_rejected'
+  | 'new_ticket'
   | 'sla_warning'
   | 'ticket_resolved'
   | 'new_comment'
   | 'payment_initiated'
   | 'ticket_escalated'
-  | 'ticket_transferred';
+  | 'ticket_transferred'
+  | 'utility_request_submitted'
+  | 'utility_request_approved'
+  | 'utility_request_rejected'
+  | 'utility_request_completed';
 
 // Payment status
 export type PaymentStatus = 'pending' | 'completed' | 'failed';
@@ -269,6 +277,7 @@ export interface Notification {
   title: string;
   message: string;
   ticketId: string | null;
+  utilityRequestId?: string | null;
   createdAt: string; // ISO
   isRead: boolean;
 }

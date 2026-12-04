@@ -1,7 +1,7 @@
 import { cn } from '@/lib/cn';
 import { useState, useRef, useEffect } from 'react';
 import { ChevronDown } from 'lucide-react';
-import type { TicketStatus } from '../../../types/index';
+import type { TicketStatus } from '@/types/index';
 import { STATUS_TRANSITIONS } from '../types';
 
 const STATUS_CLASSES: Record<TicketStatus, string> = {
@@ -13,6 +13,7 @@ const STATUS_CLASSES: Record<TicketStatus, string> = {
   resolved: 'bg-status-resolved-bg text-status-resolved-text',
   defaulted: 'bg-status-defaulted-bg text-status-defaulted-text',
   closed: 'bg-status-closed-bg text-status-closed-text',
+  rejected: 'bg-status-rejected-bg text-status-rejected-text',
 };
 
 const STATUS_LABELS: Record<TicketStatus, string> = {
@@ -24,6 +25,7 @@ const STATUS_LABELS: Record<TicketStatus, string> = {
   resolved: 'Resolved',
   defaulted: 'Defaulted',
   closed: 'Closed',
+  rejected: 'Rejected',
 };
 
 interface TicketStatusBadgeProps {
