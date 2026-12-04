@@ -65,6 +65,17 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config;
 });
 
+/** Ends the client session, telling the app why (the login page explains it). */
+function endSession(reason: 'disabled' | 'revoked' | 'expired'): void {
+  clearTokens();
+  window.dispatchEvent(new CustomEvent('flowdesk:session-expired', { detail: reason }));
+}
+
+function reasonFor(err: unknown): 'disabled' | 'revoked' | 'expired' {
+  const msg = axios.isAxiosError(err) ? (err.response?.data as { message?: unknown } | undefined)?.message : undefined;
+  return msg === 'ACCOUNT_DISABLED' ? 'disabled' : msg === 'SESSION_REVOKED' ? 'revoked' : 'expired';
+}
+
 let isRefreshing = false;
 let failedQueue: Array<{ resolve: (token: string) => void; reject: (err: unknown) => void }> = [];
 
@@ -91,8 +102,13 @@ apiClient.interceptors.response.use(
 
       const refreshToken = getRefreshToken();
       if (!refreshToken) {
-        clearTokens();
-        window.dispatchEvent(new Event('flowdesk:session-expired'));
+        endSession(reasonFor(err));
+        return Promise.reject(err);
+      }
+      // A disabled account or a session signed out from another device can't be refreshed.
+      const reason = reasonFor(err);
+      if (reason !== 'expired') {
+        endSession(reason);
         return Promise.reject(err);
       }
 
@@ -117,8 +133,7 @@ apiClient.interceptors.response.use(
         return apiClient(originalRequest);
       } catch (refreshErr) {
         processQueue(refreshErr);
-        clearTokens();
-        window.dispatchEvent(new Event('flowdesk:session-expired'));
+        endSession('expired');
         return Promise.reject(refreshErr);
       } finally {
         isRefreshing = false;

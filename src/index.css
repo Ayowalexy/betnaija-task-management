@@ -200,6 +200,9 @@
   --color-status-closed: #374151;
   --color-status-closed-bg: #f3f4f6;
   --color-status-closed-text: #111827;
+  --color-status-rejected: #dc2626;
+  --color-status-rejected-bg: #fee2e2;
+  --color-status-rejected-text: #b91c1c;
   --color-sla-safe: #10b981;
   --color-sla-safe-bg: #ecfdf5;
   --color-sla-warning: #f59e0b;
@@ -399,6 +402,9 @@
     --color-status-closed: #374151;
     --color-status-closed-bg: #f3f4f6;
     --color-status-closed-text: #111827;
+    --color-status-rejected: #dc2626;
+    --color-status-rejected-bg: #fee2e2;
+    --color-status-rejected-text: #b91c1c;
 
     /* -------------------------------------------------------
        SLA status colors
@@ -635,6 +641,8 @@
     --color-status-resolved-text: #6ee7b7;
     --color-status-closed-bg: #1a1f2e;
     --color-status-closed-text: #64748b;
+    --color-status-rejected-bg: #2a0d0d;
+    --color-status-rejected-text: #fca5a5;
 
     /* -------------------------------------------------------
        SLA status colors (dark)

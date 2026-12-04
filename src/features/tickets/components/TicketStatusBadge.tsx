@@ -13,6 +13,7 @@ const STATUS_CLASSES: Record<TicketStatus, string> = {
   resolved: 'bg-status-resolved-bg text-status-resolved-text',
   defaulted: 'bg-status-defaulted-bg text-status-defaulted-text',
   closed: 'bg-status-closed-bg text-status-closed-text',
+  rejected: 'bg-status-rejected-bg text-status-rejected-text',
 };
 
 const STATUS_LABELS: Record<TicketStatus, string> = {
