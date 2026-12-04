@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import type { Conversation, ChatMessage } from '../../../types/index';
+import type { Attachment, Conversation, ChatMessage } from '../../../types/index';
 import { CONVERSATIONS } from '../../../mocks/chat';
 import { useAuthStore } from '../../../store/authStore';
 
@@ -11,7 +11,7 @@ interface UseChatReturn {
   conversations: Conversation[];
   activeConversation: Conversation | null;
   setActiveConversation: (id: string | null) => void;
-  sendMessage: (content: string) => void;
+  sendMessage: (content: string, files?: File[]) => void;
 }
 
 export function useChat(): UseChatReturn {
@@ -26,9 +26,17 @@ export function useChat(): UseChatReturn {
   }, []);
 
   const sendMessage = useCallback(
-    (content: string) => {
+    (content: string, files?: File[]) => {
       if (!activeConversationId || !currentUser || !content.trim()) return;
       const now = new Date().toISOString();
+      // Mock build: files stay in the browser as object URLs — nothing is uploaded.
+      const attachments: Attachment[] = (files ?? []).map((f, i) => ({
+        id: `${generateId()}-att${i}`,
+        name: f.name,
+        type: f.type || 'application/octet-stream',
+        sizeBytes: f.size,
+        url: URL.createObjectURL(f),
+      }));
       const newMessage: ChatMessage = {
         id: generateId(),
         conversationId: activeConversationId,
@@ -36,7 +44,7 @@ export function useChat(): UseChatReturn {
         content: content.trim(),
         sentAt: now,
         readBy: [currentUser.id],
-        attachments: [],
+        attachments,
       };
       setConversations((prev) =>
         prev.map((conv) =>

@@ -40,13 +40,13 @@ export function MessageBubble({ message, isOwn, sender, showAvatar }: MessageBub
           {message.attachments.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-1">
               {message.attachments.map((att) => (
-                <span key={att.id} className={cn(
+                <a key={att.id} href={att.url} target="_blank" rel="noreferrer" className={cn(
                   'flex items-center gap-1 rounded-md border px-2 py-1 text-xs',
                   isOwn ? 'border-white/30 bg-white/20 text-primary-text' : 'border-border-default bg-bg-muted text-text-secondary',
                 )}>
                   <Paperclip size={11} />
                   {att.name}
-                </span>
+                </a>
               ))}
             </div>
           )}
