@@ -17,21 +17,47 @@ const STATUS_CLASSES: Record<SLAStatus, { pill: string; fill: string; time: stri
 };
 
 interface SLACountdownProps {
-  createdAt: string;
-  slaDurationMs: number;
+  // Option A: pass a deadline ISO string (plus createdAt for real progress)
+  deadline?: string | null;
+  // Option B: pass createdAt + duration
+  createdAt?: string;
+  slaDurationMs?: number;
   variant?: 'pill' | 'bar';
 }
 
 export function SLACountdown({
+  deadline,
   createdAt,
   slaDurationMs,
   variant = 'pill',
-}: SLACountdownProps): ReactElement {
+}: SLACountdownProps): ReactElement | null {
+  // A deadline alone isn't enough to know how much of the window has elapsed — we need
+  // the actual start time too, otherwise "elapsed" and "duration" both drift with the
+  // clock and cancel out, permanently reporting ~0% elapsed.
+  let resolvedCreatedAt: string;
+  let resolvedDurationMs: number;
+  if (deadline && createdAt) {
+    resolvedCreatedAt = createdAt;
+    resolvedDurationMs = Math.max(0, new Date(deadline).getTime() - new Date(createdAt).getTime());
+  } else if (createdAt) {
+    resolvedCreatedAt = createdAt;
+    resolvedDurationMs = slaDurationMs ?? 0;
+  } else if (deadline) {
+    // No createdAt available — can't show real progress, so just count down to the deadline.
+    resolvedCreatedAt = new Date().toISOString();
+    resolvedDurationMs = Math.max(0, new Date(deadline).getTime() - Date.now());
+  } else {
+    resolvedCreatedAt = '';
+    resolvedDurationMs = 0;
+  }
+
   const { timeRemaining, percentElapsed, status } = useSLACountdown(
-    createdAt,
-    slaDurationMs,
+    resolvedCreatedAt,
+    resolvedDurationMs,
   );
   const tone = STATUS_CLASSES[status];
+
+  if (!resolvedCreatedAt) return null;
 
   if (variant === 'bar') {
     const fillWidth = `${Math.min(100, percentElapsed).toFixed(1)}%`;

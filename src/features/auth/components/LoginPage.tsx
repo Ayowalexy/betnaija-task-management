@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import wordmark from '../../../assets/logo-wordmark.png';
 import { useAuthStore } from '../../../store/authStore';
@@ -11,6 +11,13 @@ import { recordAudit } from '../../../store/auditStore';
 import { loginSchema } from '../schemas';
 import type { LoginFormValues } from '../types';
 import { findTestAccount } from '../../../mocks/testAccounts';
+
+/** Messages for /login?reason=… (set when a session ends without the user signing out). */
+const REASON_MESSAGES: Record<string, { tone: 'error' | 'success'; text: string }> = {
+  disabled: { tone: 'error', text: 'Your access to the portal has been disabled. Contact your administrator.' },
+  revoked: { tone: 'error', text: 'You were signed out from another device. Sign in again to continue.' },
+  'setup-complete': { tone: 'success', text: 'Your password is set. Sign in with your new password.' },
+};
 
 /** Glass input — also neutralises Chrome's light-blue autofill background. */
 const INPUT =
@@ -26,9 +33,9 @@ export function LoginPage() {
   const login = useAuthStore((s) => s.login);
   const [showPassword, setShowPassword] = useState(false);
   const [searchParams] = useSearchParams();
-  const [loginError, setLoginError] = useState<string | null>(
-    searchParams.get('reason') === 'disabled' ? 'Your access to the portal has been disabled. Contact your administrator.' : null,
-  );
+  const reason = REASON_MESSAGES[searchParams.get('reason') ?? ''];
+  const [loginError, setLoginError] = useState<string | null>(reason?.tone === 'error' ? reason.text : null);
+  const [notice, setNotice] = useState<string | null>(reason?.tone === 'success' ? reason.text : null);
 
   const {
     register,
@@ -40,6 +47,7 @@ export function LoginPage() {
 
   const onSubmit = async (values: LoginFormValues) => {
     setLoginError(null);
+    setNotice(null);
     // Simulate async login
     await new Promise((r) => setTimeout(r, 600));
     const users = useUserStore.getState().users;
@@ -138,6 +146,13 @@ export function LoginPage() {
                 {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </div>
+
+            {notice && !loginError && !fieldError && (
+              <div role="status" className="flex items-start gap-2 rounded-xl bg-[#f0fdf4]/90 px-3.5 py-2.5 text-[13px] text-[#15803d] ring-1 ring-[#bbf7d0]">
+                <CheckCircle2 size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                {notice}
+              </div>
+            )}
 
             {(loginError || fieldError) && (
               <div role="alert" className="flex items-start gap-2 rounded-xl bg-[#fef2f2]/90 px-3.5 py-2.5 text-[13px] text-[#b91c1c] ring-1 ring-[#fecaca]">
