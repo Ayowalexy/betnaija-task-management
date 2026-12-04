@@ -1,5 +1,5 @@
 import { cn } from '@/lib/cn';
-import { Bell, CheckCircle, AlertTriangle, MessageSquare, CreditCard, ArrowRight } from 'lucide-react';
+import { Bell, CheckCircle, XCircle, Ticket, AlertTriangle, MessageSquare, CreditCard, ArrowRight, ClipboardList } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import type { Notification, NotificationType } from '../../../types/index';
 
@@ -12,6 +12,13 @@ const ICON_TONES: Partial<Record<NotificationType, string>> = {
   payment_initiated: 'bg-success-bg text-success',
   ticket_escalated: 'bg-error-bg text-error',
   ticket_transferred: 'bg-bg-muted text-text-secondary',
+  ticket_accepted: 'bg-success-bg text-success',
+  ticket_rejected: 'bg-error-bg text-error',
+  new_ticket: 'bg-info-bg text-info',
+  utility_request_submitted: 'bg-info-bg text-info',
+  utility_request_approved: 'bg-success-bg text-success',
+  utility_request_rejected: 'bg-error-bg text-error',
+  utility_request_completed: 'bg-success-bg text-success',
 };
 
 interface NotificationItemProps {
@@ -28,6 +35,13 @@ function NotifIcon({ type }: { type: Notification['type'] }) {
     payment_initiated: <CreditCard size={16} />,
     ticket_escalated: <AlertTriangle size={16} />,
     ticket_transferred: <ArrowRight size={16} />,
+    ticket_accepted: <CheckCircle size={16} />,
+    ticket_rejected: <XCircle size={16} />,
+    new_ticket: <Ticket size={16} />,
+    utility_request_submitted: <ClipboardList size={16} />,
+    utility_request_approved: <CheckCircle size={16} />,
+    utility_request_rejected: <XCircle size={16} />,
+    utility_request_completed: <CheckCircle size={16} />,
   };
   return <>{icons[type]}</>;
 }
