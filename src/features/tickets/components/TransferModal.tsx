@@ -47,8 +47,8 @@ export function TransferModal({ isOpen, onClose, ticketId, currentDeptId }: Tran
       // just transferred it — re-fetching in place would 403/404 and flash "not found". Go back
       // to the list instead of staying on a page that may no longer be viewable.
       navigate('/tickets');
-    } catch {
-      toast({ type: 'error', message: 'Failed to transfer ticket.' });
+    } catch (err) {
+      toast({ type: 'error', message: err instanceof Error && err.message ? err.message : 'Failed to transfer ticket.' });
     } finally {
       setState((s) => ({ ...s, submitting: false }));
     }

@@ -236,6 +236,8 @@ export interface Attachment {
   id: string;
   name: string;
   type: string; // mime type
+  /** The API sends the mime type as `mimeType`. */
+  mimeType?: string;
   sizeBytes: number;
   url: string; // mock URL
 }

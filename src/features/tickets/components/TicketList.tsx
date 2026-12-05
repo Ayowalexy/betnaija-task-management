@@ -1,60 +1,103 @@
-import { useEffect } from 'react';
 import { useEffect, useState } from 'react';
-import { useAuthStore } from '@/store/authStore';
 import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { format } from 'date-fns';
 import type { Ticket, Department } from '@/types/index';
-import { Button } from '@/components/ui/index';
-import { Avatar } from '@/components/ui/index';
-import { Tooltip } from '@/components/ui/index';
+import { Button, Avatar, Tooltip, Pagination } from '@/components/ui/index';
 import { DataTable } from '@/components/shared/DataTable';
 import type { Column } from '@/components/shared/DataTable';
 import { SLACountdown } from '@/components/shared/SLACountdown';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { PageWrapper } from '@/components/layout/PageWrapper';
 import { departmentsApi } from '@/api/departments';
+import { usersApi } from '@/api/users';
+import { useAuthStore } from '@/store/authStore';
 import { useTicketFilters } from '../hooks/useTicketFilters';
-import { useAuthStore } from '../../../store/authStore';
+import type { TicketSortKey } from '../hooks/useTicketFilters';
 import { TicketFilters } from './TicketFilters';
+import type { AssigneeOption } from './TicketFilters';
 import { TicketStatusBadge } from './TicketStatusBadge';
 import { TicketPriorityBadge } from './TicketPriorityBadge';
 
+const DEFAULT_AVATAR_COLOR = '#4F6EF7';
+
 interface TicketListProps {
   title: string;
+  /** The current page of tickets, already filtered and sorted by the server. */
   tickets: Ticket[];
+  /** Total matching tickets across all pages (from the API). */
+  total: number;
+  pageSize: number;
   loading?: boolean;
+  error?: string | null;
   showDepartmentFilter?: boolean;
+  showDepartmentColumn?: boolean;
   showAssigneeFilter?: boolean;
 }
 
 export function TicketList({
   title,
   tickets,
+  total,
+  pageSize,
   loading = false,
+  error = null,
   showDepartmentFilter: showDepartmentFilterProp = true,
+  showDepartmentColumn = true,
   showAssigneeFilter = true,
 }: TicketListProps) {
   const navigate = useNavigate();
+  const currentUser = useAuthStore((s) => s.currentUser);
   // Only the super admin filters across departments; everyone else is already department-scoped.
-  const isRootAdmin = useAuthStore((s) => s.currentUser?.role === 'root_admin');
+  const isRootAdmin = currentUser?.role === 'root_admin';
   const showDepartmentFilter = showDepartmentFilterProp && isRootAdmin;
-  const { filters, setFilter, resetFilters, filteredTickets } = useTicketFilters(tickets);
-  const staleDeptFilter = !showDepartmentFilter && filters.departmentIds.length > 0;
+  const { filters, page, sortBy, sortOrder, setFilter, setPage, setSort, resetFilters } = useTicketFilters();
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [assignees, setAssignees] = useState<AssigneeOption[]>([]);
 
-  // A department filter left over from an admin session (dev role switcher) must not
-  // silently hide tickets from someone who can't see or clear it.
   useEffect(() => {
-    if (staleDeptFilter) setFilter({ departmentIds: [] });
-  }, [staleDeptFilter, setFilter]);
+    if (!showDepartmentFilter) return;
+    departmentsApi.list({ limit: 100 }).then((res) => setDepartments(res.data)).catch(() => {});
+  }, [showDepartmentFilter]);
+
+  // Assignee choices: everyone for the root admin, the department's own members for a head.
+  const ownDeptId = isRootAdmin ? null : currentUser?.departmentId ?? null;
+  useEffect(() => {
+    if (!showAssigneeFilter) return;
+    let cancelled = false;
+    Promise.all([
+      usersApi.listDirectory(),
+      ownDeptId ? departmentsApi.get(ownDeptId).then((d) => new Set(d.memberIds)) : Promise.resolve(null),
+    ])
+      .then(([users, members]) => {
+        if (cancelled) return;
+        const scoped = members ? users.filter((u) => members.has(u.id)) : users;
+        setAssignees(scoped.map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name)));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [showAssigneeFilter, ownDeptId]);
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  // Past the last page (e.g. a stale link after tickets were closed) — snap back into range.
+  useEffect(() => {
+    if (!loading && !error && page > totalPages) setPage(totalPages);
+  }, [loading, error, page, totalPages, setPage]);
+
+  function handleSort(key: string) {
+    const k = key as TicketSortKey;
+    if (sortBy !== k) setSort(k, k === 'title' ? 'asc' : 'desc');
+    else setSort(k, sortOrder === 'desc' ? 'asc' : 'desc');
+  }
 
   const columns: Column<Ticket>[] = [
     {
       key: 'id',
       header: 'ID',
-      width: '80px',
+      width: '100px',
       render: (t) => (
-        <span className="text-xs font-medium text-text-tertiary font-mono tracking-wide">#{t.id.toUpperCase()}</span>
+        <span className="text-xs font-medium text-text-tertiary font-mono tracking-wide">#{t.id.slice(0, 8).toUpperCase()}</span>
       ),
     },
     {
@@ -76,6 +119,7 @@ export function TicketList({
       key: 'status',
       header: 'Status',
       width: '130px',
+      sortable: true,
       render: (t) => <TicketStatusBadge status={t.status} ticketId={t.id} readOnly />,
     },
     {
@@ -85,41 +129,43 @@ export function TicketList({
       sortable: true,
       render: (t) => <TicketPriorityBadge priority={t.priority} />,
     },
-    {
-      key: 'department',
-      header: 'Department',
-      width: '130px',
-      render: (t) => {
-        const dept = getDeptById(t.departmentId);
-        return <span className="text-sm text-text-secondary">{dept?.name ?? t.departmentId}</span>;
-      },
-    },
+    ...(showDepartmentColumn
+      ? [{
+          key: 'department',
+          header: 'Department',
+          width: '130px',
+          render: (t: Ticket) => (
+            <span className="text-sm text-text-secondary">{t.departmentName ?? '—'}</span>
+          ),
+        }]
+      : []),
     {
       key: 'assignee',
       header: 'Assignee',
       width: '160px',
-      render: (t) => {
-        const user = t.assigneeId ? getUserById(t.assigneeId) : null;
-        return user ? (
+      render: (t) =>
+        t.assigneeName ? (
           <div className="flex items-center gap-2 text-sm text-text-secondary">
-            <Avatar initials={user.avatarInitials} color={user.avatarColor} size="xs" name={user.name} />
-            <span>{user.name}</span>
+            <Avatar
+              initials={t.assigneeInitials ?? t.assigneeName.slice(0, 2).toUpperCase()}
+              color={t.assigneeColor ?? DEFAULT_AVATAR_COLOR}
+              size="xs"
+              name={t.assigneeName}
+            />
+            <span>{t.assigneeName}</span>
           </div>
         ) : (
           <span className="text-sm text-text-disabled italic">Unassigned</span>
-        );
-      },
+        ),
     },
     {
       key: 'sla',
       header: 'SLA',
       width: '110px',
-      render: (t) => {
-        const dept = getDeptById(t.departmentId);
-        return dept ? (
-          <SLACountdown createdAt={t.createdAt} slaDurationMs={dept.sla.resolutionTimeMs} variant="pill" />
-        ) : null;
-      },
+      render: (t) =>
+        t.slaResolutionDeadline ? (
+          <SLACountdown deadline={t.slaResolutionDeadline} createdAt={t.createdAt} variant="pill" />
+        ) : null,
     },
     {
       key: 'createdAt',
@@ -146,25 +192,44 @@ export function TicketList({
           filters={filters}
           onFilterChange={setFilter}
           onReset={resetFilters}
-          departments={depts}
-          users={users}
+          departments={departments}
+          users={assignees}
           showDepartmentFilter={showDepartmentFilter}
+          showAssigneeFilter={showAssigneeFilter}
         />
-        <DataTable
-          columns={columns}
-          data={filteredTickets}
-          keyExtractor={(t) => t.id}
-          onRowClick={(t) => navigate(`/tickets/${t.id}`)}
-          loading={loading}
-          pageSize={15}
-          stickyHeader
-          emptyState={
-            <EmptyState
-              title="No tickets found"
-              description="Try adjusting your filters or create a new ticket."
+        {error ? (
+          <EmptyState title="Error loading tickets" description={error} />
+        ) : (
+          <>
+            <p className="m-0 text-sm text-text-secondary">
+              {loading ? 'Loading tickets…' : `${total.toLocaleString()} ticket${total !== 1 ? 's' : ''} found`}
+            </p>
+            <DataTable
+              columns={columns}
+              data={tickets}
+              keyExtractor={(t) => t.id}
+              onRowClick={(t) => navigate(`/tickets/${t.id}`)}
+              loading={loading}
+              pageSize={pageSize}
+              serverSort={{ key: sortBy, dir: sortOrder, onSort: handleSort }}
+              stickyHeader
+              emptyState={
+                <EmptyState
+                  title="No tickets found"
+                  description="Try adjusting your filters or create a new ticket."
+                />
+              }
             />
-          }
-        />
+            <Pagination
+              page={Math.min(page, totalPages)}
+              totalPages={totalPages}
+              totalItems={total}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              label="Ticket pages"
+            />
+          </>
+        )}
       </div>
     </PageWrapper>
   );

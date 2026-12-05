@@ -1,15 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
 import { Search, ChevronDown, X, RotateCcw } from 'lucide-react';
-import type { TicketFilters, Department, User, TicketStatus, TicketPriority } from '../../../types/index';
-import { Input } from '../../../components/ui/index';
-import { Checkbox } from '../../../components/ui/index';
-import { Button } from '../../../components/ui/index';
+import type { TicketFilters, Department, TicketStatus, TicketPriority } from '@/types/index';
+import { Input, Checkbox, Button } from '@/components/ui/index';
 
-const STATUSES: TicketStatus[] = ['open', 'in_progress', 'pending', 'transferred', 'escalated', 'resolved', 'defaulted', 'closed'];
+const STATUSES: TicketStatus[] = ['open', 'in_progress', 'pending', 'transferred', 'escalated', 'resolved', 'defaulted', 'closed', 'rejected'];
 const STATUS_LABELS: Record<TicketStatus, string> = {
   open: 'Open', in_progress: 'In Progress', pending: 'Pending',
   transferred: 'Transferred', escalated: 'Escalated', resolved: 'Resolved',
-  defaulted: 'Defaulted', closed: 'Closed',
+  defaulted: 'Defaulted', closed: 'Closed', rejected: 'Rejected',
 };
 const PRIORITIES: TicketPriority[] = ['low', 'medium', 'high', 'critical'];
 const PRIORITY_LABELS: Record<TicketPriority, string> = {
@@ -66,17 +64,23 @@ const dateInputClass =
 const groupedDateInputClass =
   'h-auto w-32.5 cursor-pointer border-0 bg-transparent px-1 py-0 text-sm text-text-secondary shadow-none outline-none';
 
+export interface AssigneeOption {
+  id: string;
+  name: string;
+}
+
 interface TicketFiltersProps {
   filters: TicketFilters;
   onFilterChange: (filters: Partial<TicketFilters>) => void;
   onReset: () => void;
   departments: Department[];
-  users: User[];
+  users: AssigneeOption[];
   /** Cross-department filtering is a super-admin tool only. */
   showDepartmentFilter?: boolean;
+  showAssigneeFilter?: boolean;
 }
 
-export function TicketFilters({ filters, onFilterChange, onReset, departments, users, showDepartmentFilter = false }: TicketFiltersProps) {
+export function TicketFilters({ filters, onFilterChange, onReset, departments, users, showDepartmentFilter = false, showAssigneeFilter = true }: TicketFiltersProps) {
   function toggleDept(id: string) {
     const next = filters.departmentIds.includes(id)
       ? filters.departmentIds.filter((d) => d !== id)
@@ -102,7 +106,7 @@ export function TicketFilters({ filters, onFilterChange, onReset, departments, u
 
   const hasFilters =
     (showDepartmentFilter && filters.departmentIds.length > 0) || filters.statuses.length > 0 ||
-    filters.priorities.length > 0 || filters.assigneeId ||
+    filters.priorities.length > 0 || (showAssigneeFilter && filters.assigneeId) ||
     filters.dateFrom || filters.dateTo ||
     filters.slaBreachedFrom || filters.slaBreachedTo || filters.search;
 
@@ -141,17 +145,19 @@ export function TicketFilters({ filters, onFilterChange, onReset, departments, u
           selected={filters.priorities}
           onToggle={togglePriority}
         />
-        <select
-          className="py-2 px-3 bg-bg-elevated border border-border-default rounded-md text-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui h-9 hover:border-border-strong focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
-          value={filters.assigneeId ?? ''}
-          onChange={(e) => onFilterChange({ assigneeId: e.target.value || null })}
-          aria-label="Filter by assignee"
-        >
-          <option value="">All Assignees</option>
-          {users.map((u) => (
-            <option key={u.id} value={u.id}>{u.name}</option>
-          ))}
-        </select>
+        {showAssigneeFilter && (
+          <select
+            className="py-2 px-3 bg-bg-elevated border border-border-default rounded-md text-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui h-9 hover:border-border-strong focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
+            value={filters.assigneeId ?? ''}
+            onChange={(e) => onFilterChange({ assigneeId: e.target.value || null })}
+            aria-label="Filter by assignee"
+          >
+            <option value="">All Assignees</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>{u.name}</option>
+            ))}
+          </select>
+        )}
         <input
           type="date"
           className={dateInputClass}

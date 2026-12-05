@@ -7,10 +7,8 @@ import { Button, Input, Modal } from '@/components/ui/index';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useToast } from '@/hooks/useToast';
-import { ticketsApi } from '@/services/tickets';
-import type { Ticket } from '@/types/index';
-import { useTicketStore } from '@/store/ticketStore';
-import { getDeptById } from '@/mocks/departments';
+import { ticketsApi } from '@/api/tickets';
+import type { Ticket, LinkedTicket } from '@/types/index';
 import { TicketStatusBadge } from './TicketStatusBadge';
 
 interface Props {
@@ -20,14 +18,6 @@ interface Props {
 }
 
 const shortId = (id: string) => `#${id.slice(0, 8).toUpperCase()}`;
-const deptName = (t: Ticket) => getDeptById(t.departmentId)?.name ?? null;
-
-interface LinkedTicket {
-  id: string;
-  title: string;
-  status: Ticket['status'];
-  departmentName: string | null;
-}
 
 /** Related-ticket links (duplicates, follow-ups, same root cause). Links are two-way. */
 export function LinkedTickets({ ticket, canEdit, onChanged }: Props): ReactElement | null {
@@ -37,13 +27,9 @@ export function LinkedTickets({ ticket, canEdit, onChanged }: Props): ReactEleme
   const [unlinkTarget, setUnlinkTarget] = useState<LinkedTicket | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const allTickets = useTicketStore((s) => s.tickets);
-  const linked: LinkedTicket[] = ticket.linkedTicketIds.map((id) => {
-    const t = allTickets.find((x) => x.id === id);
-    return t
-      ? { id, title: t.title, status: t.status, departmentName: deptName(t) }
-      : { id, title: shortId(id), status: 'open' as const, departmentName: null };
-  });
+  // GET /tickets/:id returns the linked tickets (both link directions) with their details.
+  const linked: LinkedTicket[] = ticket.linkedTickets
+    ?? ticket.linkedTicketIds.map((id) => ({ id, title: shortId(id), status: 'open' as const, departmentName: null }));
 
   if (!linked.length && !canEdit) return null;
 
@@ -205,7 +191,7 @@ function LinkTicketModal({ isOpen, ticket, excludeIds, onClose, onLinked }: Pick
             >
               <span className="font-mono text-xs text-text-secondary shrink-0">{shortId(t.id)}</span>
               <span className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-sm">{t.title}</span>
-              {deptName(t) && <span className="text-xs text-text-tertiary shrink-0">{deptName(t)}</span>}
+              {t.departmentName && <span className="text-xs text-text-tertiary shrink-0">{t.departmentName}</span>}
               <TicketStatusBadge status={t.status} ticketId={t.id} readOnly />
             </button>
           </li>

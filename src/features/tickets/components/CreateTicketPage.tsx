@@ -1,13 +1,11 @@
-import { useRef, useState, useEffect, useMemo, type DragEvent, type ChangeEvent } from 'react';
+import { cn } from '@/lib/cn';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ChangeEvent, DragEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm, Controller, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Upload, X, FileText, Image, File, ChevronLeft, Eye, Paperclip } from 'lucide-react';
-import { Input } from '@/components/ui/index';
-import { Textarea } from '@/components/ui/index';
-import { Select } from '@/components/ui/index';
-import { Button } from '@/components/ui/index';
-import { Modal } from '@/components/ui/index';
+import { Input, Textarea, Select, Button, Modal } from '@/components/ui/index';
 import { PageWrapper } from '@/components/layout/PageWrapper';
 import { useToast } from '@/hooks/useToast';
 import { useModal } from '@/hooks/useModal';
@@ -17,7 +15,6 @@ import type { Department } from '@/types/index';
 import { createTicketSchema, OTHER_REQUEST_TYPE_ID } from '../schemas';
 import type { CreateTicketFormData } from '../schemas';
 import { TicketPriorityBadge } from './TicketPriorityBadge';
-import { TicketPriorityBadge } from './TicketPriorityBadge';
 
 const PRIORITY_OPTIONS = [
   { value: 'low', label: '● Low' },
@@ -26,7 +23,11 @@ const PRIORITY_OPTIONS = [
   { value: 'critical', label: '● Critical' },
 ];
 
+const MAX_FILES = 10;
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
 function getRequestTypeOptions(dept: Department | null) {
+  if (!dept) return [];
   const presetOptions = (dept?.requestTypes ?? []).map((rt) => ({ value: rt.id, label: rt.name }));
   return [...presetOptions, { value: OTHER_REQUEST_TYPE_ID, label: 'Other (custom request)' }];
 }
@@ -74,26 +75,27 @@ function FileList({ files, onRemove }: FileListProps) {
 }
 
 interface SLAInfoBannerProps {
-  deptId: string;
+  dept: Department | null;
   requestTypeId?: string;
 }
 
-function SLAInfoBanner({ deptId, requestTypeId }: SLAInfoBannerProps) {
-  const dept = getDeptById(deptId);
+function SLAInfoBanner({ dept, requestTypeId }: SLAInfoBannerProps) {
   if (!dept) return null;
   const requestType =
     requestTypeId && requestTypeId !== OTHER_REQUEST_TYPE_ID
-      ? dept.requestTypes.find((rt) => rt.id === requestTypeId)
+      ? (dept.requestTypes ?? []).find((rt) => rt.id === requestTypeId)
       : undefined;
   const sla = requestType?.sla ?? dept.sla;
+  const responseMs = Number(sla?.responseTimeMs ?? 0);
+  const resolutionMs = Number(sla?.resolutionTimeMs ?? 0);
   return (
     <div className="flex items-center gap-3 flex-wrap py-3 px-4 bg-bg-subtle border border-border-default rounded-md text-sm">
       <span className="font-semibold text-text-primary shrink-0">
         📋 SLA for {requestType ? requestType.name : dept.name}
       </span>
       <div className="flex gap-2 flex-wrap">
-        <span className="inline-flex items-center py-1 px-3 bg-status-in-progress-bg text-status-in-progress-text rounded-full text-xs font-medium">Response: {formatMs(sla.responseTimeMs)}</span>
-        <span className="inline-flex items-center py-1 px-3 bg-priority-high-bg text-priority-high-text rounded-full text-xs font-medium">Resolution: {formatMs(sla.resolutionTimeMs)}</span>
+        {responseMs > 0 && <span className="inline-flex items-center py-1 px-3 bg-status-in-progress-bg text-status-in-progress-text rounded-full text-xs font-medium">Response: {formatMs(responseMs)}</span>}
+        {resolutionMs > 0 && <span className="inline-flex items-center py-1 px-3 bg-priority-high-bg text-priority-high-text rounded-full text-xs font-medium">Resolution: {formatMs(resolutionMs)}</span>}
       </div>
     </div>
   );
@@ -106,18 +108,20 @@ interface TicketPreviewProps {
   data: Partial<CreateTicketFormData>;
   isSubmitting: boolean;
   dept: Department | null;
+  /** The backend's message when the last submit failed. */
+  submitError: string | null;
 }
 
-function TicketPreview({ isOpen, onClose, onSubmit, data, isSubmitting, dept }: TicketPreviewProps) {
+function TicketPreview({ isOpen, onClose, onSubmit, data, isSubmitting, dept, submitError }: TicketPreviewProps) {
   const requestTypeName =
     data.requestTypeId === OTHER_REQUEST_TYPE_ID
       ? data.customRequestTypeName
       : (dept?.requestTypes ?? []).find((rt) => rt.id === data.requestTypeId)?.name;
-  const priorityColors: Record<string, string> = {
-    low: 'var(--color-priority-low)',
-    medium: 'var(--color-priority-medium)',
-    high: 'var(--color-priority-high)',
-    critical: 'var(--color-priority-critical)',
+  const priorityDot: Record<string, string> = {
+    low: 'bg-priority-low',
+    medium: 'bg-priority-medium',
+    high: 'bg-priority-high',
+    critical: 'bg-priority-critical',
   };
 
   return (
@@ -138,6 +142,9 @@ function TicketPreview({ isOpen, onClose, onSubmit, data, isSubmitting, dept }: 
       }
     >
       <div className="flex flex-col gap-4">
+        {submitError && (
+          <p className="m-0 py-2 px-3 rounded-md bg-error-bg text-sm text-error-text" role="alert">{submitError}</p>
+        )}
         <div className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Title</span>
           <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">{data.title || '—'}</span>
@@ -153,10 +160,7 @@ function TicketPreview({ isOpen, onClose, onSubmit, data, isSubmitting, dept }: 
         <div className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Priority</span>
           <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">
-            <span
-              className="w-2.5 h-2.5 rounded-full shrink-0"
-              style={{ background: priorityColors[data.priority ?? 'medium'] }}
-            />
+            <span className={cn('w-2.5 h-2.5 rounded-full shrink-0', priorityDot[data.priority ?? 'medium'])} />
             {data.priority ? data.priority.charAt(0).toUpperCase() + data.priority.slice(1) : '—'}
           </span>
         </div>
@@ -189,9 +193,13 @@ export function CreateTicketPage() {
   const previewModal = useModal();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [deptError, setDeptError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
-    departmentsApi.list({ limit: 100 }).then((res) => setDepartments(res.data)).catch(() => {});
+    departmentsApi.list({ limit: 100 })
+      .then((res) => setDepartments(res.data))
+      .catch((err: unknown) => setDeptError(err instanceof Error && err.message ? err.message : 'Failed to load departments.'));
   }, []);
 
   const {
@@ -217,10 +225,11 @@ export function CreateTicketPage() {
   const selectedDeptId = watchedValues.departmentId ?? '';
   const selectedRequestTypeId = watchedValues.requestTypeId ?? '';
   const attachments = watchedValues.attachments ?? [];
-  const requestTypeOptions = React.useMemo(() => getRequestTypeOptions(selectedDeptId), [selectedDeptId]);
-  const prevDeptIdRef = React.useRef(selectedDeptId);
+  const selectedDept = departments.find((d) => d.id === selectedDeptId) ?? null;
+  const requestTypeOptions = useMemo(() => getRequestTypeOptions(selectedDept), [selectedDept]);
+  const prevDeptIdRef = useRef(selectedDeptId);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (prevDeptIdRef.current !== selectedDeptId) {
       prevDeptIdRef.current = selectedDeptId;
       setValue('requestTypeId', '');
@@ -229,24 +238,31 @@ export function CreateTicketPage() {
     }
   }, [selectedDeptId, setValue]);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!selectedRequestTypeId || selectedRequestTypeId === OTHER_REQUEST_TYPE_ID) return;
-    const dept = getDeptById(selectedDeptId);
-    const requestType = dept?.requestTypes.find((rt) => rt.id === selectedRequestTypeId);
+    const requestType = (selectedDept?.requestTypes ?? []).find((rt) => rt.id === selectedRequestTypeId);
     if (requestType) {
       setValue('priority', requestType.priority);
     }
-  }, [selectedRequestTypeId, selectedDeptId, setValue]);
+  }, [selectedRequestTypeId, selectedDept, setValue]);
 
-  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
-    e.preventDefault();
-    const newFiles = Array.from(e.dataTransfer.files);
-    setValue('attachments', [...attachments, ...newFiles]);
+  /** Up to 10 files of at most 10 MB each (the upload limits the API enforces). */
+  function addFiles(incoming: File[]) {
+    const tooBig = incoming.filter((f) => f.size > MAX_FILE_BYTES);
+    if (tooBig.length) toast({ type: 'error', message: `${tooBig.map((f) => f.name).join(', ')} ${tooBig.length === 1 ? 'is' : 'are'} over 10 MB.` });
+    const next = [...attachments, ...incoming.filter((f) => f.size <= MAX_FILE_BYTES)];
+    if (next.length > MAX_FILES) toast({ type: 'error', message: `You can attach up to ${MAX_FILES} files.` });
+    setValue('attachments', next.slice(0, MAX_FILES));
   }
 
-  function handleFileInput(e: React.ChangeEvent<HTMLInputElement>) {
-    const newFiles = Array.from(e.target.files ?? []);
-    setValue('attachments', [...attachments, ...newFiles]);
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    addFiles(Array.from(e.dataTransfer.files));
+  }
+
+  function handleFileInput(e: ChangeEvent<HTMLInputElement>) {
+    addFiles(Array.from(e.target.files ?? []));
+    e.target.value = '';
   }
 
   function removeFile(index: number) {
@@ -254,22 +270,31 @@ export function CreateTicketPage() {
   }
 
   async function onSubmit(data: CreateTicketFormData) {
+    setSubmitError(null);
     try {
       const created = await ticketsApi.create({
-        title: data.title,
-        description: data.description,
+        title: data.title.trim(),
+        description: data.description.trim(),
         priority: data.priority,
         departmentId: data.departmentId,
         requestTypeId: data.requestTypeId,
-        customRequestTypeName: data.requestTypeId === OTHER_REQUEST_TYPE_ID ? data.customRequestTypeName : undefined,
+        customRequestTypeName: data.requestTypeId === OTHER_REQUEST_TYPE_ID ? data.customRequestTypeName?.trim() : undefined,
         files: (data.attachments ?? []) as File[],
       });
       toast({ type: 'success', message: 'Ticket created successfully.' });
       previewModal.close();
       navigate(`/tickets/${created.id}`);
-    } catch {
-      toast({ type: 'error', message: 'Failed to create ticket. Please try again.' });
+    } catch (err) {
+      // Validation errors from the API (e.g. a request type that doesn't belong to the department).
+      const message = err instanceof Error && err.message ? err.message : 'Failed to create ticket. Please try again.';
+      setSubmitError(message);
+      toast({ type: 'error', message });
     }
+  }
+
+  function openPreview() {
+    setSubmitError(null);
+    previewModal.open();
   }
 
   return (
@@ -297,9 +322,9 @@ export function CreateTicketPage() {
                 render={({ field }) => (
                   <Select
                     label="Department *"
-                    options={DEPT_OPTIONS}
-                    placeholder="Select department…"
-                    error={errors.departmentId?.message}
+                    options={departments.map((d) => ({ value: d.id, label: d.name }))}
+                    placeholder={departments.length ? 'Select department…' : 'Loading departments…'}
+                    error={errors.departmentId?.message ?? deptError ?? undefined}
                     {...field}
                   />
                 )}
@@ -351,7 +376,7 @@ export function CreateTicketPage() {
               )
             )}
 
-            {selectedDeptId && selectedRequestTypeId && <SLAInfoBanner deptId={selectedDeptId} requestTypeId={selectedRequestTypeId} />}
+            {selectedDeptId && selectedRequestTypeId && <SLAInfoBanner dept={selectedDept} requestTypeId={selectedRequestTypeId} />}
 
             <Textarea
               label="Description *"
@@ -395,7 +420,7 @@ export function CreateTicketPage() {
               </Button>
               <Button
                 type="button"
-                onClick={handleSubmit((_data) => previewModal.open())}
+                onClick={handleSubmit(openPreview)}
               >
                 <Eye size={16} /> Preview &amp; Submit
               </Button>
@@ -411,6 +436,7 @@ export function CreateTicketPage() {
         data={watchedValues}
         isSubmitting={isSubmitting}
         dept={selectedDept}
+        submitError={submitError}
       />
     </PageWrapper>
   );
