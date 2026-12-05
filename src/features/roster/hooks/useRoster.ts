@@ -1,16 +1,13 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
-import { startOfWeek, endOfWeek, startOfMonth, endOfMonth, format } from 'date-fns';
+import { useMemo, useState } from 'react';
+import { startOfWeek, endOfWeek, startOfMonth, endOfMonth, format, parseISO, differenceInCalendarDays } from 'date-fns';
 import type { Shift, User } from '@/types/index';
-import { rosterApi } from '@/api/roster';
-import type { CreateShiftPayload } from '@/api/roster';
+import { useShifts } from '@/queries/roster';
 import type { ShiftBlock } from '../types';
 
 export type RosterView = 'week' | 'month';
 
 /** Roster dates are local calendar days — always format locally, never via toISOString(). */
 export const toYmd = (d: Date): string => format(d, 'yyyy-MM-dd');
-
-const PAGE_LIMIT = 500;
 
 interface UseRosterOptions {
   /** Department to show. Omit for a team member — the API already limits them to their own shifts. */
@@ -26,13 +23,20 @@ interface UseRosterReturn {
   /** First and last day of the visible grid (whole weeks, Monday–Sunday). */
   rangeStart: Date;
   rangeEnd: Date;
+  /**
+   * The days the grid should draw: the requested range once its data is in, otherwise the range
+   * whose shifts are still on screen (so paging keeps the previous grid, dimmed, instead of
+   * flashing an empty one).
+   */
+  gridStart: Date;
+  gridEnd: Date;
   blocks: ShiftBlock[];
-  loading: boolean;
+  /** First load of this range with nothing to show yet. */
+  isPending: boolean;
+  /** Any fetch in flight (the previous range stays on screen while the next loads). */
+  isFetching: boolean;
   error: string | null;
-  reload: () => void;
-  addShift: (payload: CreateShiftPayload) => Promise<void>;
-  updateShift: (id: string, payload: Partial<CreateShiftPayload>) => Promise<void>;
-  deleteShift: (id: string) => Promise<void>;
+  refetch: () => void;
 }
 
 /** GET /roster enriches each shift with userName/userInitials/userColor — enough for a display-only user. */
@@ -58,12 +62,8 @@ function displayUser(shift: Shift): User {
 const byDateTime = (a: Shift, b: Shift) =>
   a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime) || (a.userName ?? '').localeCompare(b.userName ?? '');
 
+/** The visible roster range and its shifts, read through the shared query cache. */
 export function useRoster({ departmentId, view, anchor, enabled = true }: UseRosterOptions): UseRosterReturn {
-  const [shifts, setShifts] = useState<Shift[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [nonce, setNonce] = useState(0);
-
   const rangeStart = useMemo(
     () => startOfWeek(view === 'month' ? startOfMonth(anchor) : anchor, { weekStartsOn: 1 }),
     [anchor, view],
@@ -75,60 +75,33 @@ export function useRoster({ departmentId, view, anchor, enabled = true }: UseRos
   const dateFrom = toYmd(rangeStart);
   const dateTo = toYmd(rangeEnd);
 
-  useEffect(() => {
-    if (!enabled) {
-      setShifts([]);
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    // Fetch every page of the visible range so nothing is silently cut off.
-    (async () => {
-      const all: Shift[] = [];
-      for (let page = 1; ; page++) {
-        const res = await rosterApi.list({ departmentId, dateFrom, dateTo, page, limit: PAGE_LIMIT });
-        all.push(...res.data);
-        if (res.data.length === 0 || all.length >= res.total) break;
-      }
-      return all;
-    })()
-      .then((all) => {
-        if (!cancelled) setShifts(all.sort(byDateTime));
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setShifts([]);
-          setError(err instanceof Error ? err.message : 'Failed to load the roster.');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [departmentId, dateFrom, dateTo, enabled, nonce]);
+  const query = useShifts({ departmentId, dateFrom, dateTo }, { enabled });
 
-  const blocks = useMemo<ShiftBlock[]>(() => shifts.map((shift) => ({ shift, user: displayUser(shift) })), [shifts]);
+  // The range the data on screen belongs to. Updated (during render) whenever real data for the
+  // requested range arrives; while the next range loads, keepPreviousData serves the old one.
+  const [shown, setShown] = useState({ from: dateFrom, to: dateTo });
+  const settled = !query.isPlaceholderData && query.data !== undefined;
+  if (settled && (shown.from !== dateFrom || shown.to !== dateTo)) setShown({ from: dateFrom, to: dateTo });
+  // Only keep the old grid when it has the same shape (a week for a week, a month for a month).
+  const isWeekSpan = (from: string, to: string) => differenceInCalendarDays(parseISO(to), parseISO(from)) === 6;
+  const showingPrevious = enabled && query.isPlaceholderData && isWeekSpan(shown.from, shown.to) === isWeekSpan(dateFrom, dateTo);
+  const gridStart = useMemo(() => (showingPrevious ? parseISO(shown.from) : rangeStart), [showingPrevious, shown.from, rangeStart]);
+  const gridEnd = useMemo(() => (showingPrevious ? parseISO(shown.to) : rangeEnd), [showingPrevious, shown.to, rangeEnd]);
 
-  const reload = useCallback(() => setNonce((n) => n + 1), []);
+  const blocks = useMemo<ShiftBlock[]>(
+    () => (enabled ? [...(query.data ?? [])].sort(byDateTime).map((shift) => ({ shift, user: displayUser(shift) })) : []),
+    [query.data, enabled],
+  );
 
-  // Create/update responses lack the user enrichment, so refetch rather than splice them in.
-  const addShift = useCallback(async (payload: CreateShiftPayload) => {
-    await rosterApi.create(payload);
-    reload();
-  }, [reload]);
-
-  const updateShift = useCallback(async (id: string, payload: Partial<CreateShiftPayload>) => {
-    await rosterApi.update(id, payload);
-    reload();
-  }, [reload]);
-
-  const deleteShift = useCallback(async (id: string) => {
-    await rosterApi.remove(id);
-    setShifts((prev) => prev.filter((s) => s.id !== id));
-  }, []);
-
-  return { rangeStart, rangeEnd, blocks, loading, error, reload, addShift, updateShift, deleteShift };
+  return {
+    rangeStart,
+    rangeEnd,
+    gridStart,
+    gridEnd,
+    blocks,
+    isPending: enabled && query.isPending,
+    isFetching: enabled && query.isFetching,
+    error: query.isError ? query.error.message : null,
+    refetch: () => void query.refetch(),
+  };
 }

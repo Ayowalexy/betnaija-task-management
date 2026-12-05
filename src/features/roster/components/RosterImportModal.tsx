@@ -1,12 +1,13 @@
 import { cn } from '@/lib/cn';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent, ReactElement } from 'react';
 import { addDays, format, startOfWeek } from 'date-fns';
 import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Button, Modal } from '@/components/ui/index';
 import { useToast } from '@/hooks/useToast';
-import { usersApi } from '@/api/users';
-import { rosterApi, rowErrors } from '@/api/roster';
+import { rowErrors } from '@/api/roster';
+import { useUsers } from '@/queries/users';
+import { useImportShifts } from '@/queries/roster';
 import type { User } from '@/types/index';
 import { parseRosterRows, SAMPLE_HEADERS } from '../rosterImport';
 import type { ParsedShiftRow } from '../rosterImport';
@@ -16,37 +17,30 @@ interface Props {
   onClose: () => void;
   departmentId: string;
   departmentName?: string;
-  onImported: () => void;
   /** Week the sample sheet is dated for (defaults to next week). */
   sampleWeekStart?: Date;
 }
 
 const MAX_ROWS = 1000;
 
-export function RosterImportModal({ isOpen, onClose, departmentId, departmentName, onImported, sampleWeekStart }: Props): ReactElement {
+export function RosterImportModal({ isOpen, onClose, departmentId, departmentName, sampleWeekStart }: Props): ReactElement {
   const { toast } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [members, setMembers] = useState<User[]>([]);
+  // Every member (disabled ones too) so a disabled person's row says so rather than "not a member".
+  const membersQuery = useUsers({ departmentId, limit: 1000 }, { enabled: isOpen && !!departmentId });
+  const members = useMemo<User[]>(() => membersQuery.data?.data ?? [], [membersQuery.data]);
+  const membersError = membersQuery.isError ? membersQuery.error.message || 'Could not load your team members.' : null;
+  const importShifts = useImportShifts();
+  const importing = importShifts.isPending;
   const [fileName, setFileName] = useState<string | null>(null);
   const [rows, setRows] = useState<ParsedShiftRow[]>([]);
   const [parsing, setParsing] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [membersError, setMembersError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setRows([]);
     setFileName(null);
-    setMembersError(null);
-    let cancelled = false;
-    // Every member (disabled ones too) so a disabled person's row says so rather than "not a member".
-    usersApi.list({ departmentId, limit: 1000 })
-      .then((r) => { if (!cancelled) setMembers(r.data); })
-      .catch((err: unknown) => {
-        if (!cancelled) setMembersError(err instanceof Error ? err.message : 'Could not load your team members.');
-      });
-    return () => { cancelled = true; };
   }, [isOpen, departmentId]);
 
   const valid = rows.filter((r) => !r.error);
@@ -129,14 +123,12 @@ export function RosterImportModal({ isOpen, onClose, departmentId, departmentNam
    */
   async function handleImport() {
     if (!valid.length) return;
-    setImporting(true);
     try {
-      const { created } = await rosterApi.importShifts(
+      const { created } = await importShifts.mutateAsync({
         departmentId,
-        valid.map((r) => ({ userId: r.userId!, date: r.date, startTime: r.startTime, endTime: r.endTime })),
-      );
+        rows: valid.map((r) => ({ userId: r.userId!, date: r.date, startTime: r.startTime, endTime: r.endTime })),
+      });
       toast({ type: 'success', message: `Imported ${created} shift${created === 1 ? '' : 's'}.` });
-      onImported();
       onClose();
     } catch (err) {
       const byIndex = rowErrors(err);
@@ -150,8 +142,6 @@ export function RosterImportModal({ isOpen, onClose, departmentId, departmentNam
       } else {
         toast({ type: 'error', message: err instanceof Error ? err.message : 'Import failed — nothing was saved.' });
       }
-    } finally {
-      setImporting(false);
     }
   }
 

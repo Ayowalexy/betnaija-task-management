@@ -10,9 +10,9 @@ import { Select } from '@/components/ui/index.js';
 import { Button } from '@/components/ui/index.js';
 import { Modal } from '@/components/ui/index.js';
 import { PageWrapper } from '@/components/layout/PageWrapper.js';
-import { utilitiesApi } from '@/api/utilities.js';
-import { departmentsApi } from '@/api/departments.js';
-import { utilityRequestsApi } from '@/api/utility-requests.js';
+import { useUtilities } from '@/queries/utilities';
+import { useDepartments } from '@/queries/departments';
+import { useCreateUtilityRequest } from '@/queries/utilityRequests';
 import { useToast } from '@/hooks/useToast.js';
 import { useModal } from '@/hooks/useModal.js';
 import type { Department, Utility } from '@/types/index.js';
@@ -82,18 +82,19 @@ export function CreateUtilityRequestPage() {
   const { toast } = useToast();
   const previewModal = useModal();
 
-  const [utilities, setUtilities] = React.useState<Utility[]>([]);
-  const [departments, setDepartments] = React.useState<Department[]>([]);
-  const [loadError, setLoadError] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    Promise.all([utilitiesApi.list({ status: 'active' }), departmentsApi.list({ limit: 100 })])
-      .then(([u, d]) => {
-        setUtilities(u.data);
-        setDepartments(d.data);
-      })
-      .catch((err: unknown) => setLoadError(err instanceof Error ? err.message : 'Could not load the utilities.'));
-  }, []);
+  // Availability comes from the shared cache, so approving/completing a booking elsewhere
+  // (which invalidates utilities) is reflected here without a reload.
+  const utilitiesQuery = useUtilities({ status: 'active' });
+  const departmentsQuery = useDepartments({ limit: 100 });
+  const createRequest = useCreateUtilityRequest();
+  const utilities = React.useMemo<Utility[]>(() => utilitiesQuery.data?.data ?? [], [utilitiesQuery.data]);
+  const departments = React.useMemo<Department[]>(() => departmentsQuery.data?.data ?? [], [departmentsQuery.data]);
+  const loadFailure = utilitiesQuery.isError ? utilitiesQuery.error : departmentsQuery.isError ? departmentsQuery.error : null;
+  const loadError = loadFailure ? loadFailure.message || 'Could not load the utilities.' : null;
+  const retryLoad = () => {
+    if (utilitiesQuery.isError) void utilitiesQuery.refetch();
+    if (departmentsQuery.isError) void departmentsQuery.refetch();
+  };
 
   // Only utilities some department manages can be booked — someone has to approve the request.
   const availableUtilities = React.useMemo(
@@ -165,7 +166,7 @@ export function CreateUtilityRequestPage() {
 
   async function onSubmit(data: CreateUtilityRequestFormData) {
     try {
-      const created = await utilityRequestsApi.create({
+      const created = await createRequest.mutateAsync({
         utilityId: data.utilityId,
         utilityOptionId: data.utilityOptionId,
         departmentId: data.departmentId,
@@ -195,7 +196,10 @@ export function CreateUtilityRequestPage() {
 
           <form className="flex flex-col gap-6 p-8 [@media(max-width:600px)]:pl-5 [@media(max-width:600px)]:pr-5" noValidate>
             {loadError && (
-              <p className="m-0 rounded-md border border-error-border bg-error-bg py-2 px-3 text-sm text-error-text" role="alert">{loadError}</p>
+              <p className="m-0 rounded-md border border-error-border bg-error-bg py-2 px-3 text-sm text-error-text" role="alert">
+                {loadError}{' '}
+                <button type="button" className="border-0 bg-transparent p-0 font-medium underline cursor-pointer text-error-text" onClick={retryLoad}>Retry</button>
+              </p>
             )}
             <Controller
               name="utilityId"
@@ -317,7 +321,7 @@ export function CreateUtilityRequestPage() {
         onClose={previewModal.close}
         onSubmit={handleSubmit(onSubmit)}
         data={watchedValues}
-        isSubmitting={isSubmitting}
+        isSubmitting={isSubmitting || createRequest.isPending}
         utility={selectedUtility}
         department={selectedDepartment}
       />

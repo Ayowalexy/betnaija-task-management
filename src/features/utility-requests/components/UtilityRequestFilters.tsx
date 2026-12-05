@@ -96,18 +96,21 @@ export function UtilityRequestFilters({
   return (
     <div className="flex items-center gap-3 flex-wrap py-3 px-0">
       <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
-        <Input
-          placeholder="Search requests…"
-          leftIcon={<Search size={14} />}
-          value={searchText}
-          onChange={(e) => setSearchText(e.target.value)}
-          rightIcon={searchText ? (
-            <button type="button" className="bg-transparent border-0 cursor-pointer p-0 text-text-tertiary flex items-center hover:text-text-primary" onClick={() => { setSearchText(''); onFilterChange({ search: '' }); }} aria-label="Clear search">
+        {/* The clear button sits beside the Input, not in its rightIcon slot, which is decorative (pointer-events-none). */}
+        <div className="relative w-55 shrink-0">
+          <Input
+            placeholder="Search requests…"
+            leftIcon={<Search size={14} />}
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            className="pr-9"
+          />
+          {searchText && (
+            <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 bg-transparent border-0 cursor-pointer p-0 text-text-tertiary flex items-center hover:text-text-primary" onClick={() => { setSearchText(''); onFilterChange({ search: '' }); }} aria-label="Clear search">
               <X size={12} />
             </button>
-          ) : undefined}
-          wrapperClassName={'w-55 shrink-0'}
-        />
+          )}
+        </div>
         <MultiSelectDropdown
           label="Utility"
           options={utilities.map((u) => ({ value: u.id, label: u.name }))}

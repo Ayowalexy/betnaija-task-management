@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { MessageSquare, Users, Wifi, WifiOff } from 'lucide-react';
 import { format, isToday, isYesterday } from 'date-fns';
 import { cn } from '@/lib/cn';
 import { useAuthStore } from '@/store/authStore';
 import { useChatStore } from '@/store/chatStore';
-import { usersApi } from '@/api/users';
+import { useUserDirectory } from '@/queries/users';
 import type { DirectoryUser } from '@/api/users';
 import type { User } from '@/types/index';
 import { Avatar } from '@/components/ui/index';
@@ -29,16 +29,14 @@ export function ChatPage() {
   const { conversations, activeConversation, loading, typingNames, setActiveConversation, sendMessage, handleTyping, startDirectMessage } = useChat();
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Deliberately the unscoped chat directory, not usersApi.list() — the latter is
+  // Deliberately the unscoped chat directory, not the users list — the latter is
   // department-scoped for dept_head callers, which would silently hide any cross-department
   // conversation since chat needs to resolve anyone.
-  const [userMap, setUserMap] = useState<Record<string, DirectoryUser>>({});
-
-  useEffect(() => {
-    void usersApi.listDirectory().then((users) => {
-      setUserMap(Object.fromEntries(users.map((u) => [u.id, u])));
-    });
-  }, []);
+  const { data: directory } = useUserDirectory();
+  const userMap = useMemo<Record<string, DirectoryUser>>(
+    () => Object.fromEntries((directory ?? []).map((u) => [u.id, u])),
+    [directory],
+  );
 
   useEffect(() => {
     if (conversationId) setActiveConversation(conversationId);

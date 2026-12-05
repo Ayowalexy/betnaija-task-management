@@ -10,8 +10,9 @@ import { useAuthStore } from '@/store/authStore.js';
 import { useToast } from '@/hooks/useToast.js';
 import { utilityRequestsApi } from '@/api/utility-requests.js';
 import { filesApi } from '@/api/files.js';
-import { usersApi } from '@/api/users.js';
-import type { DirectoryUser } from '@/api/users.js';
+import { useQueryClient } from '@tanstack/react-query';
+import { useUserDirectory } from '@/queries/users';
+import { qk } from '@/queries/keys';
 import { connectStreamUser } from '@/lib/streamChat.js';
 import { renderMarkdown } from '@/lib/renderMarkdown.js';
 
@@ -213,15 +214,11 @@ function CommentInput({ onSubmit, onTyping, disabled = false }: CommentInputProp
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
-  const [directory, setDirectory] = useState<DirectoryUser[] | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // The people list for @-mentions is fetched once, the first time someone types "@".
-  useEffect(() => {
-    if (mentionQuery === null || directory) return;
-    usersApi.listDirectory().then(setDirectory).catch(() => setDirectory([]));
-  }, [mentionQuery, directory]);
+  // The people list for @-mentions is fetched the first time someone types "@", then cached.
+  const { data: directory } = useUserDirectory({ enabled: mentionQuery !== null });
 
   function handleChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
     const val = e.target.value;
@@ -329,17 +326,16 @@ function CommentInput({ onSubmit, onTyping, disabled = false }: CommentInputProp
 
 interface UtilityRequestCommentThreadProps {
   requestId: string;
-  /** Called after a comment is posted/edited/deleted, so the activity log can refresh. */
-  onActivity?: () => void;
 }
 
 /**
  * The request's conversation lives in a Stream channel (real-time delivery, reactions, attachments).
  * The backend grants channel access and records activity-log entries for each comment event.
  */
-export function UtilityRequestCommentThread({ requestId, onActivity }: UtilityRequestCommentThreadProps) {
+export function UtilityRequestCommentThread({ requestId }: UtilityRequestCommentThreadProps) {
   const currentUser = useAuthStore((s) => s.currentUser);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [channel, setChannel] = useState<StreamChannel | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -434,7 +430,10 @@ export function UtilityRequestCommentThread({ requestId, onActivity }: UtilityRe
   }, [channel]);
 
   function logEvent(action: 'commented' | 'comment_edited' | 'comment_deleted') {
-    utilityRequestsApi.logChatEvent(requestId, action).then(() => onActivity?.()).catch(() => {});
+    // The backend records an activity-log entry; refresh the request so the log shows it.
+    utilityRequestsApi.logChatEvent(requestId, action)
+      .then(() => queryClient.invalidateQueries({ queryKey: qk.utilityRequests.detail(requestId) }))
+      .catch(() => {});
   }
 
   async function handleSubmit(content: string, files: File[]): Promise<boolean> {

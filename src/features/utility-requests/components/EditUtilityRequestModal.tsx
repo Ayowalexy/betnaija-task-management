@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useForm, Controller, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Modal } from '@/components/ui/index.js';
@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/index.js';
 import { Textarea } from '@/components/ui/index.js';
 import { Select } from '@/components/ui/index.js';
 import type { UtilityRequest } from '@/types/index.js';
-import { utilitiesApi } from '@/api/utilities.js';
+import { useUtility } from '@/queries/utilities';
 import { editUtilityRequestSchema } from '../schemas.js';
 import type { EditUtilityRequestFormData } from '../schemas.js';
 import { START_TIME_OPTIONS, DURATION_OPTIONS, computeEndTime } from '../timeOptions.js';
@@ -42,29 +42,20 @@ export function EditUtilityRequestModal({
   request,
   onSave,
 }: EditUtilityRequestModalProps): ReactElement {
-  const [optionChoices, setOptionChoices] = useState<{ value: string; label: string; disabled?: boolean }[]>([]);
+  const utilityQuery = useUtility(isOpen ? request.utilityId : undefined);
+  const utility = utilityQuery.data;
+  const optionChoices = useMemo<{ value: string; label: string; disabled?: boolean }[]>(() => {
+    if (utility) {
+      // Unavailable options can't be switched to — but the one already booked stays selectable.
+      return utility.options.map((o) => {
+        const choice = optionChoice(o);
+        return o.id === request.utilityOptionId ? { ...choice, disabled: false } : choice;
+      });
+    }
+    return request.utilityOptionName ? [{ value: request.utilityOptionId, label: request.utilityOptionName }] : [];
+  }, [utility, request.utilityOptionId, request.utilityOptionName]);
   const startTimeValue = hhmm(request.startTime);
   const endTimeValue = hhmm(request.endTime);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    let cancelled = false;
-    utilitiesApi.get(request.utilityId)
-      .then((utility) => {
-        if (cancelled) return;
-        // Unavailable options can't be switched to — but the one already booked stays selectable.
-        setOptionChoices(utility.options.map((o) => {
-          const choice = optionChoice(o);
-          return o.id === request.utilityOptionId ? { ...choice, disabled: false } : choice;
-        }));
-      })
-      .catch(() => {
-        if (!cancelled && request.utilityOptionName) {
-          setOptionChoices([{ value: request.utilityOptionId, label: request.utilityOptionName }]);
-        }
-      });
-    return () => { cancelled = true; };
-  }, [isOpen, request.utilityId, request.utilityOptionId, request.utilityOptionName]);
 
   const {
     register,

@@ -1,13 +1,14 @@
 import { cn } from '@/lib/cn';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Plus, Upload } from 'lucide-react';
 import {
   format, addDays, addWeeks, addMonths, isToday, isSameMonth, isValid, parseISO, differenceInCalendarDays,
 } from 'date-fns';
-import type { Department, Shift, User } from '@/types/index';
+import type { Shift, User } from '@/types/index';
 import type { CreateShiftPayload } from '@/api/roster';
-import { departmentsApi } from '@/api/departments';
+import { useDepartments } from '@/queries/departments';
+import { useCreateShift, useDeleteShift, useUpdateShift } from '@/queries/roster';
 import { useToast } from '@/hooks/useToast';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useAuthStore } from '@/store/authStore';
@@ -56,13 +57,8 @@ export function RosterPage() {
 
   // Root admins have no department of their own — they pick one. Dept heads are fixed to theirs;
   // team members see only their own shifts (enforced by the API).
-  const [departments, setDepartments] = useState<Department[]>([]);
-  useEffect(() => {
-    if (!isAdmin) return;
-    departmentsApi.list({ limit: 100 })
-      .then((res) => setDepartments(res.data))
-      .catch(() => toast({ type: 'error', message: 'Could not load departments.' }));
-  }, [isAdmin, toast]);
+  const departmentsQuery = useDepartments({ limit: 100 }, { enabled: isAdmin });
+  const departments = useMemo(() => departmentsQuery.data?.data ?? [], [departmentsQuery.data]);
 
   const departmentId = isAdmin
     ? (searchParams.get('dept') ?? departments[0]?.id ?? '')
@@ -71,7 +67,7 @@ export function RosterPage() {
     ? departments.find((d) => d.id === departmentId)?.name
     : currentUser?.departmentName ?? undefined;
 
-  const { rangeStart, rangeEnd, blocks, loading, error, reload, addShift, updateShift, deleteShift } = useRoster({
+  const { rangeStart, rangeEnd, gridStart, gridEnd, blocks, isPending, isFetching, error: rosterError, refetch } = useRoster({
     departmentId: departmentId || undefined,
     view,
     anchor,
@@ -81,7 +77,18 @@ export function RosterPage() {
   const [shiftModal, setShiftModal] = useState<{ shift: Shift | null; date?: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<{ shift: Shift; user: User } | null>(null);
-  const [removing, setRemoving] = useState(false);
+  const createShift = useCreateShift();
+  const updateShift = useUpdateShift();
+  const deleteShift = useDeleteShift();
+
+  const loading = isFetching;
+  const error = isAdmin && departmentsQuery.isError
+    ? `Could not load departments: ${departmentsQuery.error.message}`
+    : rosterError;
+  const retry = () => {
+    if (isAdmin && departmentsQuery.isError) void departmentsQuery.refetch();
+    else refetch();
+  };
 
   const blocksByDate = useMemo(() => {
     const map = new Map<string, ShiftBlockData[]>();
@@ -94,8 +101,8 @@ export function RosterPage() {
   }, [blocks]);
 
   const days = useMemo(
-    () => Array.from({ length: differenceInCalendarDays(rangeEnd, rangeStart) + 1 }, (_, i) => addDays(rangeStart, i)),
-    [rangeStart, rangeEnd],
+    () => Array.from({ length: differenceInCalendarDays(gridEnd, gridStart) + 1 }, (_, i) => addDays(gridStart, i)),
+    [gridStart, gridEnd],
   );
 
   const rangeLabel = view === 'month'
@@ -111,31 +118,27 @@ export function RosterPage() {
   async function handleSaveShift(payload: CreateShiftPayload) {
     const editing = shiftModal?.shift;
     if (editing) {
-      await updateShift(editing.id, {
-        userId: payload.userId,
-        date: payload.date,
-        startTime: payload.startTime,
-        endTime: payload.endTime,
+      await updateShift.mutateAsync({
+        id: editing.id,
+        payload: { userId: payload.userId, date: payload.date, startTime: payload.startTime, endTime: payload.endTime },
       });
       toast({ type: 'success', message: 'Shift updated' });
     } else {
-      await addShift(payload);
+      await createShift.mutateAsync(payload);
       toast({ type: 'success', message: 'Shift added successfully' });
     }
   }
 
-  async function confirmRemove() {
+  function confirmRemove() {
     if (!removeTarget) return;
-    setRemoving(true);
-    try {
-      await deleteShift(removeTarget.shift.id);
-      toast({ type: 'success', message: `${removeTarget.user.name} removed from the roster` });
-      setRemoveTarget(null);
-    } catch (err) {
-      toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to remove shift' });
-    } finally {
-      setRemoving(false);
-    }
+    const target = removeTarget;
+    deleteShift.mutate(target.shift.id, {
+      onSuccess: () => {
+        toast({ type: 'success', message: `${target.user.name} removed from the roster` });
+        setRemoveTarget(null);
+      },
+      onError: (err) => toast({ type: 'error', message: err.message || 'Failed to remove shift' }),
+    });
   }
 
   const blockHandlers = (sb: ShiftBlockData) =>
@@ -205,7 +208,7 @@ export function RosterPage() {
       {error && (
         <div className="mb-4 rounded-md border border-error-border bg-error-bg py-3 px-4 text-sm text-error-text" role="alert">
           {error}{' '}
-          <button type="button" className="border-0 bg-transparent p-0 font-medium underline cursor-pointer text-error-text" onClick={reload}>Retry</button>
+          <button type="button" className="border-0 bg-transparent p-0 font-medium underline cursor-pointer text-error-text" onClick={retry}>Retry</button>
         </div>
       )}
 
@@ -235,7 +238,7 @@ export function RosterPage() {
                         No shifts
                       </button>
                     ) : (
-                      <p className="text-xs text-text-disabled text-center py-4 px-0">{loading ? 'Loading…' : 'No shifts'}</p>
+                      <p className="text-xs text-text-disabled text-center py-4 px-0">{isPending ? 'Loading…' : 'No shifts'}</p>
                     )
                   ) : (
                     dayShifts.map((sb) => (
@@ -258,7 +261,7 @@ export function RosterPage() {
             {days.map((day) => {
               const dateStr = toYmd(day);
               const dayShifts = blocksByDate.get(dateStr) ?? [];
-              const inMonth = isSameMonth(day, anchor);
+              const inMonth = isSameMonth(day, addDays(gridStart, 14));
               const todayDay = isToday(day);
               return (
                 <div
@@ -298,7 +301,7 @@ export function RosterPage() {
         </div>
       )}
 
-      {!loading && !error && blocks.length === 0 && (
+      {!isFetching && !error && blocks.length === 0 && (
         <p className="mt-4 text-center text-sm text-text-tertiary">
           {canManage ? 'No shifts scheduled in this period.' : 'You have no shifts scheduled in this period.'}
         </p>
@@ -320,7 +323,6 @@ export function RosterPage() {
             onClose={() => setImportOpen(false)}
             departmentId={departmentId}
             departmentName={departmentName}
-            onImported={reload}
             sampleWeekStart={view === 'week' ? addDays(rangeStart, 7) : undefined}
           />
         </>
@@ -328,9 +330,9 @@ export function RosterPage() {
 
       <ConfirmDialog
         isOpen={!!removeTarget}
-        onClose={() => !removing && setRemoveTarget(null)}
-        onConfirm={() => void confirmRemove()}
-        loading={removing}
+        onClose={() => !deleteShift.isPending && setRemoveTarget(null)}
+        onConfirm={confirmRemove}
+        loading={deleteShift.isPending}
         danger
         title="Remove from roster?"
         description={

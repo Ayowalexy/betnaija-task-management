@@ -1,16 +1,15 @@
-import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
-import type { UtilityRequest, Department, Utility, UtilityRequestStatus } from '@/types/index.js';
+import type { UtilityRequest, UtilityRequestStatus } from '@/types/index.js';
 import type { UtilityRequestStatusCounts } from '@/api/utility-requests.js';
 import { Button, Badge, Pagination, Tabs } from '@/components/ui/index.js';
 import { DataTable } from '@/components/shared/DataTable.js';
 import type { Column } from '@/components/shared/DataTable.js';
 import { EmptyState } from '@/components/shared/EmptyState.js';
 import { PageWrapper } from '@/components/layout/PageWrapper.js';
-import { departmentsApi } from '@/api/departments.js';
-import { utilitiesApi } from '@/api/utilities.js';
+import { useDepartments } from '@/queries/departments';
+import { useUtilities } from '@/queries/utilities';
 import { cn } from '@/lib/cn';
 import { useUtilityRequestFilters } from '../hooks/useUtilityRequestFilters.js';
 import type { UtilityRequestStatusTab } from '../hooks/useUtilityRequestFilters.js';
@@ -27,8 +26,12 @@ interface UtilityRequestListProps {
   total: number;
   /** Exact per-status totals for the filters (status ignored), for the tabs. */
   counts: UtilityRequestStatusCounts | null;
+  /** First load: nothing to show yet. */
   loading?: boolean;
+  /** A background refetch / page change while the previous page stays on screen. */
+  fetching?: boolean;
   error?: string | null;
+  onRetry?: () => void;
   showDepartmentFilter?: boolean;
   pageSize: number;
 }
@@ -39,21 +42,18 @@ export function UtilityRequestList({
   total,
   counts,
   loading = false,
+  fetching = false,
   error = null,
+  onRetry,
   showDepartmentFilter = true,
   pageSize,
 }: UtilityRequestListProps) {
   const navigate = useNavigate();
   const { filters, status, page, setFilter, setStatus, setPage, resetFilters } = useUtilityRequestFilters();
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [utilities, setUtilities] = useState<Utility[]>([]);
-
-  useEffect(() => {
-    utilitiesApi.list().then((res) => setUtilities(res.data)).catch(() => {});
-    if (showDepartmentFilter) {
-      departmentsApi.list({ limit: 100 }).then((res) => setDepartments(res.data)).catch(() => {});
-    }
-  }, [showDepartmentFilter]);
+  const departmentsQuery = useDepartments({ limit: 100 }, { enabled: showDepartmentFilter });
+  const utilitiesQuery = useUtilities();
+  const departments = departmentsQuery.data?.data ?? [];
+  const utilities = utilitiesQuery.data?.data ?? [];
 
   const columns: Column<UtilityRequest>[] = [
     {
@@ -139,11 +139,16 @@ export function UtilityRequestList({
           utilities={utilities}
         />
         {error ? (
-          <div className="rounded-md border border-error-border bg-error-bg py-3 px-4 text-sm text-error-text" role="alert">{error}</div>
+          <div className="rounded-md border border-error-border bg-error-bg py-3 px-4 text-sm text-error-text" role="alert">
+            {error}{' '}
+            {onRetry && (
+              <button type="button" className="border-0 bg-transparent p-0 font-medium underline cursor-pointer text-error-text" onClick={onRetry}>Retry</button>
+            )}
+          </div>
         ) : (
           <p className="m-0 text-xs text-text-tertiary">{loading ? 'Loading…' : `${total} request${total !== 1 ? 's' : ''} found`}</p>
         )}
-        <div className={cn(loading && requests.length > 0 && 'opacity-60 transition-opacity')}>
+        <div className={cn('transition-opacity', fetching && 'opacity-60')} aria-busy={loading || fetching}>
           <DataTable
             columns={columns}
             data={requests}

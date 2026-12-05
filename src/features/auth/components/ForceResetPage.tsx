@@ -3,14 +3,13 @@ import { useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { Eye, EyeOff } from 'lucide-react';
 import logo from '@/assets/logo.png';
 import { authApi } from '@/api/auth';
 import { resetPasswordSchema } from '../schemas';
 import { usePasswordStrength } from '../hooks/usePasswordStrength';
-import type { ResetPasswordFormValues } from '../types';
 
 const STRENGTH_WIDTHS = { weak: '25%', fair: '50%', strong: '75%', very_strong: '100%' };
 const STRENGTH_FILL_CLASS = {
@@ -61,13 +60,14 @@ function StrengthMeter({ value }: { value: string }) {
   );
 }
 
+/**
+ * First sign-in with a temporary password. The login page gets ACCOUNT_SETUP_REQUIRED, emails a
+ * setup code and sends the user here (`/reset-password?setup=1`) — not signed in. They enter the
+ * code and a new password, then sign in again. Plain imperative calls: nothing here is cached data.
+ */
 export function ForceResetPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-
-  // setup=1: the user arrived via ACCOUNT_SETUP_REQUIRED (not signed in) and was emailed a code.
-  const isSetupMode = searchParams.get('setup') === '1';
-  const setupEmail = isSetupMode ? (sessionStorage.getItem('flowdesk:setup_email') ?? '') : '';
+  const [setupEmail] = useState(() => sessionStorage.getItem('flowdesk:setup_email') ?? '');
 
   const [showPw, setShowPw] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -75,20 +75,8 @@ export function ForceResetPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
 
-  const authForm = useForm<ResetPasswordFormValues>({ resolver: zodResolver(resetPasswordSchema) });
-  const setupForm = useForm<SetupFormValues>({ resolver: zodResolver(setupSchema) });
-  const form = (isSetupMode ? setupForm : authForm) as unknown as typeof authForm;
+  const form = useForm<SetupFormValues>({ resolver: zodResolver(setupSchema) });
   const { errors, isSubmitting } = form.formState;
-
-  const onAuthSubmit = async (values: ResetPasswordFormValues) => {
-    setFormError(null);
-    try {
-      await authApi.setPassword(values.password);
-      navigate('/dashboard');
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not save your password. Please try again.');
-    }
-  };
 
   const onSetupSubmit = async (values: SetupFormValues) => {
     setFormError(null);
@@ -111,10 +99,9 @@ export function ForceResetPage() {
     onChange: (e: ChangeEvent<HTMLInputElement>) => setPwValue(e.target.value),
   });
 
-  if (isSetupMode && !setupEmail) {
-    // Opened directly (e.g. a refreshed tab lost the email) — start again from sign in.
-    navigate('/login', { replace: true });
-    return null;
+  if (!setupEmail) {
+    // Opened directly (e.g. a new tab without the email) — start again from sign in.
+    return <Navigate to="/login" replace />;
   }
 
   return (
@@ -126,30 +113,27 @@ export function ForceResetPage() {
 
         <h1 className="text-2xl font-bold text-text-primary mb-1">Set your password</h1>
         <p className="text-sm text-text-secondary leading-relaxed mb-8">
-          {isSetupMode
-            ? <>We sent a setup code to <strong className="text-text-primary">{setupEmail}</strong>. Enter it below with your new password.</>
-            : 'This is your first login. Create a secure password to continue.'}
+          We sent a setup code to <strong className="text-text-primary">{setupEmail}</strong>. Enter it below with your new password.
         </p>
 
         <form
           className="flex flex-col gap-5"
-          onSubmit={isSetupMode ? setupForm.handleSubmit(onSetupSubmit) : authForm.handleSubmit(onAuthSubmit)}
+          onSubmit={form.handleSubmit(onSetupSubmit)}
           noValidate
         >
           {formError && (
             <div role="alert" className="rounded-md bg-error-bg px-3.5 py-2.5 text-sm text-error">{formError}</div>
           )}
 
-          {isSetupMode && (
-            <Field id="otp" label="Setup code" error={setupForm.formState.errors.otp?.message}>
+          <Field id="otp" label="Setup code" error={errors.otp?.message}>
               <input
                 id="otp"
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 placeholder="6-digit code from your email"
-                className={cn(INPUT, 'pr-3.5 tracking-widest', setupForm.formState.errors.otp && 'border-error!')}
-                {...setupForm.register('otp')}
+                className={cn(INPUT, 'pr-3.5 tracking-widest', errors.otp && 'border-error!')}
+                {...form.register('otp')}
               />
               <button
                 type="button"
@@ -160,7 +144,6 @@ export function ForceResetPage() {
                 {resent ? 'A new code is on its way' : "Didn't get it? Send a new code"}
               </button>
             </Field>
-          )}
 
           <Field id="password" label="New password" error={errors.password?.message}>
             <div className="relative">

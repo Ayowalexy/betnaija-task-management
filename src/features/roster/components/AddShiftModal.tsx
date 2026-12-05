@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import type { Shift, User } from '@/types/index';
+import { useEffect, useMemo, useState } from 'react';
+import type { Shift } from '@/types/index';
 import type { CreateShiftPayload } from '@/api/roster';
-import { usersApi } from '@/api/users';
+import { useUsers } from '@/queries/users';
 import { Modal, Button } from '@/components/ui/index';
 
 const LABEL_CLASS = 'mb-1 block text-xs font-medium text-text-secondary';
@@ -28,7 +28,11 @@ interface FormState {
 }
 
 export function AddShiftModal({ isOpen, onClose, onSubmit, departmentId, shift, defaultDate }: AddShiftModalProps) {
-  const [members, setMembers] = useState<User[]>([]);
+  const membersQuery = useUsers({ departmentId, status: 'active', limit: 500 }, { enabled: isOpen && !!departmentId });
+  const members = useMemo(
+    () => [...(membersQuery.data?.data ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [membersQuery.data],
+  );
   const [form, setForm] = useState<FormState>({ userId: '', date: '', startTime: '09:00', endTime: '17:00' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -42,22 +46,15 @@ export function AddShiftModal({ isOpen, onClose, onSubmit, departmentId, shift, 
         ? { userId: shift.userId, date: shift.date, startTime: shift.startTime, endTime: shift.endTime }
         : { userId: '', date: defaultDate ?? '', startTime: '09:00', endTime: '17:00' },
     );
-    let cancelled = false;
-    usersApi
-      .list({ departmentId, status: 'active', limit: 500 })
-      .then((res) => {
-        if (cancelled) return;
-        const list = [...res.data].sort((a, b) => a.name.localeCompare(b.name));
-        setMembers(list);
-        if (!shift && list.length) setForm((f) => (f.userId ? f : { ...f, userId: list[0].id }));
-      })
-      .catch(() => {
-        if (!cancelled) setError('Could not load the team members for this department.');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen, departmentId, shift, defaultDate]);
+  }, [isOpen, shift, defaultDate]);
+
+  // Default a new shift to the first member once the list is in.
+  const firstMemberId = members[0]?.id;
+  useEffect(() => {
+    if (isOpen && !shift && firstMemberId) setForm((f) => (f.userId ? f : { ...f, userId: firstMemberId }));
+  }, [isOpen, shift, firstMemberId]);
+
+  const membersError = membersQuery.isError ? 'Could not load the team members for this department.' : '';
 
   // An edited shift may belong to someone no longer in the active list — keep them selectable.
   const options = members.some((m) => m.id === form.userId) || !shift
@@ -117,7 +114,7 @@ export function AddShiftModal({ isOpen, onClose, onSubmit, departmentId, shift, 
             <input id="shift-end" className={INPUT_CLASS} type="time" value={form.endTime} onChange={(e) => setForm((f) => ({ ...f, endTime: e.target.value }))} required />
           </div>
         </div>
-        {error && <p className="m-0 text-error text-xs" role="alert">{error}</p>}
+        {(error || membersError) && <p className="m-0 text-error text-xs" role="alert">{error || membersError}</p>}
       </form>
     </Modal>
   );

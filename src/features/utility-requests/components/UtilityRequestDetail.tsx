@@ -11,8 +11,6 @@ import { DataTable } from '@/components/shared/DataTable.js';
 import type { Column } from '@/components/shared/DataTable.js';
 import { useAuthStore } from '@/store/authStore.js';
 import { useModal } from '@/hooks/useModal.js';
-import { useToast } from '@/hooks/useToast.js';
-import { utilityRequestsApi } from '@/api/utility-requests.js';
 import { useUtilityRequestActions } from '../hooks/useUtilityRequestActions.js';
 import { STATUS_LABELS, getUtilityRequestStatusVariant, hhmm } from '../types.js';
 import type { EditUtilityRequestFormData } from '../schemas.js';
@@ -23,7 +21,6 @@ import type { UtilityRequest, UtilityRequestLogEntry } from '@/types/index.js';
 
 interface UtilityRequestDetailProps {
   request: UtilityRequest;
-  onRefresh: () => void;
 }
 
 const LOG_ACTION_LABELS: Record<UtilityRequestLogEntry['action'], string> = {
@@ -43,11 +40,10 @@ function initialsOf(name: string): string {
   return (parts.length === 1 ? parts[0].slice(0, 2) : parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-export function UtilityRequestDetail({ request, onRefresh }: UtilityRequestDetailProps) {
+export function UtilityRequestDetail({ request }: UtilityRequestDetailProps) {
   const navigate = useNavigate();
   const currentUser = useAuthStore((s) => s.currentUser);
-  const { approveRequest, rejectRequest, cancelRequest, completeRequest } = useUtilityRequestActions(onRefresh);
-  const { toast } = useToast();
+  const { approveRequest, rejectRequest, cancelRequest, completeRequest, updateRequest } = useUtilityRequestActions();
   const rejectModal = useModal();
   const editModal = useModal();
   const [confirm, setConfirm] = useState<{ kind: 'approve' | 'complete' | 'cancel'; busy: boolean } | null>(null);
@@ -101,16 +97,8 @@ export function UtilityRequestDetail({ request, onRefresh }: UtilityRequestDetai
     setConfirm(null);
   }
 
-  async function handleSaveEdit(data: EditUtilityRequestFormData): Promise<boolean> {
-    try {
-      await utilityRequestsApi.update(request.id, data);
-      toast({ type: 'success', message: 'Request updated.' });
-      onRefresh();
-      return true;
-    } catch (err) {
-      toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to update request.' });
-      return false;
-    }
+  function handleSaveEdit(data: EditUtilityRequestFormData): Promise<boolean> {
+    return updateRequest(request.id, data);
   }
 
   const logColumns: Column<UtilityRequestLogEntry>[] = [
@@ -237,7 +225,7 @@ export function UtilityRequestDetail({ request, onRefresh }: UtilityRequestDetai
 
         {/* Right Panel */}
         <div className="bg-bg-elevated border border-border-default rounded-lg p-5 h-[calc(100vh_-_220px)] min-h-125 sticky top-6 overflow-hidden flex flex-col">
-          <UtilityRequestCommentThread requestId={request.id} onActivity={onRefresh} />
+          <UtilityRequestCommentThread requestId={request.id} />
         </div>
       </div>
 
