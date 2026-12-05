@@ -1,91 +1,134 @@
-import { useState, useCallback, useMemo } from 'react';
-import { startOfWeek, endOfWeek, addWeeks, parseISO, isWithinInterval } from 'date-fns';
-import type { Shift } from '../../../types/index';
-import { useRosterStore } from '../../../store/rosterStore';
-import { getUserById } from '../../../mocks/users';
+import { useState, useCallback, useMemo, useEffect } from 'react';
+import { startOfWeek, endOfWeek, startOfMonth, endOfMonth, format } from 'date-fns';
+import type { Shift, User } from '@/types/index';
+import { rosterApi } from '@/api/roster';
+import type { CreateShiftPayload } from '@/api/roster';
 import type { ShiftBlock } from '../types';
 
-interface UseRosterReturn {
-  shifts: Shift[];
-  weekStart: Date;
-  weekEnd: Date;
-  nextWeek: () => void;
-  prevWeek: () => void;
-  getWeekShifts: (date: Date) => Shift[];
-  addShift: (shift: Omit<Shift, 'id'>) => void;
-  deleteShift: (id: string) => void;
-  currentWeekShifts: ShiftBlock[];
+export type RosterView = 'week' | 'month';
+
+/** Roster dates are local calendar days — always format locally, never via toISOString(). */
+export const toYmd = (d: Date): string => format(d, 'yyyy-MM-dd');
+
+const PAGE_LIMIT = 500;
+
+interface UseRosterOptions {
+  /** Department to show. Omit for a team member — the API already limits them to their own shifts. */
+  departmentId?: string;
+  view: RosterView;
+  /** Any day inside the week / month being shown. */
+  anchor: Date;
+  /** False while there's nothing to load yet (e.g. an admin who hasn't picked a department). */
+  enabled?: boolean;
 }
 
-export function useRoster(departmentId: string): UseRosterReturn {
-  const shifts = useRosterStore((s) => s.shifts);
-  const storeAdd = useRosterStore((s) => s.addShift);
-  const storeDelete = useRosterStore((s) => s.deleteShift);
-  const [weekOffset, setWeekOffset] = useState(0);
+interface UseRosterReturn {
+  /** First and last day of the visible grid (whole weeks, Monday–Sunday). */
+  rangeStart: Date;
+  rangeEnd: Date;
+  blocks: ShiftBlock[];
+  loading: boolean;
+  error: string | null;
+  reload: () => void;
+  addShift: (payload: CreateShiftPayload) => Promise<void>;
+  updateShift: (id: string, payload: Partial<CreateShiftPayload>) => Promise<void>;
+  deleteShift: (id: string) => Promise<void>;
+}
 
-  const baseDate = useMemo(() => {
-    const base = new Date(2026, 5, 26); // June 26 2026
-    return addWeeks(base, weekOffset);
-  }, [weekOffset]);
+/** GET /roster enriches each shift with userName/userInitials/userColor — enough for a display-only user. */
+function displayUser(shift: Shift): User {
+  const name = shift.userName ?? 'Unknown user';
+  return {
+    id: shift.userId,
+    name,
+    email: '',
+    role: 'team_member',
+    departmentId: shift.departmentId,
+    status: 'active',
+    avatarInitials: shift.userInitials ?? name.slice(0, 2).toUpperCase(),
+    avatarColor: shift.userColor ?? '#4F6EF7',
+    joinDate: '',
+    lastLogin: null,
+    isOnline: false,
+    isFirstLogin: false,
+    notificationPrefs: { email: true, teams: false, whatsapp: false },
+  };
+}
 
-  const weekStart = useMemo(
-    () => startOfWeek(baseDate, { weekStartsOn: 1 }),
-    [baseDate]
+const byDateTime = (a: Shift, b: Shift) =>
+  a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime) || (a.userName ?? '').localeCompare(b.userName ?? '');
+
+export function useRoster({ departmentId, view, anchor, enabled = true }: UseRosterOptions): UseRosterReturn {
+  const [shifts, setShifts] = useState<Shift[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
+
+  const rangeStart = useMemo(
+    () => startOfWeek(view === 'month' ? startOfMonth(anchor) : anchor, { weekStartsOn: 1 }),
+    [anchor, view],
   );
-  const weekEnd = useMemo(
-    () => endOfWeek(baseDate, { weekStartsOn: 1 }),
-    [baseDate]
+  const rangeEnd = useMemo(
+    () => endOfWeek(view === 'month' ? endOfMonth(anchor) : anchor, { weekStartsOn: 1 }),
+    [anchor, view],
   );
+  const dateFrom = toYmd(rangeStart);
+  const dateTo = toYmd(rangeEnd);
 
-  // Fetch shifts for the visible week whenever navigation moves it
   useEffect(() => {
+    if (!enabled) {
+      setShifts([]);
+      return;
+    }
+    let cancelled = false;
     setLoading(true);
-    rosterApi.list({
-      departmentId,
-      dateFrom: format(weekStart, 'yyyy-MM-dd'),
-      dateTo: format(weekEnd, 'yyyy-MM-dd'),
-    }).then((res) => {
-      setShifts(res.data);
-    }).catch(() => {
-      // silent – keep existing shifts
-    }).finally(() => {
-      setLoading(false);
-    });
-  }, [departmentId, weekStart, weekEnd, nonce]);
-
-  const getWeekShifts = useCallback(
-    (date: Date): Shift[] => {
-      const ws = startOfWeek(date, { weekStartsOn: 1 });
-      const we = endOfWeek(date, { weekStartsOn: 1 });
-      return shifts.filter((s) => {
-        const d = new Date(s.date);
-        return s.departmentId === departmentId && d >= ws && d <= we;
-      });
-    },
-    [shifts, departmentId]
-  );
-
-  const currentWeekShifts = useMemo<ShiftBlock[]>(() => {
-    const weekShifts = getWeekShifts(baseDate);
-    return weekShifts
-      .map((shift) => {
-        const user = getUserById(shift.userId);
-        if (!user) return null;
-        return { shift, user };
+    setError(null);
+    // Fetch every page of the visible range so nothing is silently cut off.
+    (async () => {
+      const all: Shift[] = [];
+      for (let page = 1; ; page++) {
+        const res = await rosterApi.list({ departmentId, dateFrom, dateTo, page, limit: PAGE_LIMIT });
+        all.push(...res.data);
+        if (res.data.length === 0 || all.length >= res.total) break;
+      }
+      return all;
+    })()
+      .then((all) => {
+        if (!cancelled) setShifts(all.sort(byDateTime));
       })
-      .filter((s): s is ShiftBlock => s !== null);
-  }, [getWeekShifts, baseDate]);
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setShifts([]);
+          setError(err instanceof Error ? err.message : 'Failed to load the roster.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [departmentId, dateFrom, dateTo, enabled, nonce]);
 
-  const addShift = useCallback((shiftData: Omit<Shift, 'id'>) => {
-    storeAdd(shiftData);
-  }, [storeAdd]);
+  const blocks = useMemo<ShiftBlock[]>(() => shifts.map((shift) => ({ shift, user: displayUser(shift) })), [shifts]);
 
-  const deleteShift = useCallback((id: string) => {
-    storeDelete(id);
-  }, [storeDelete]);
+  const reload = useCallback(() => setNonce((n) => n + 1), []);
 
-  const nextWeek = useCallback(() => setWeekOffset((o) => o + 1), []);
-  const prevWeek = useCallback(() => setWeekOffset((o) => o - 1), []);
+  // Create/update responses lack the user enrichment, so refetch rather than splice them in.
+  const addShift = useCallback(async (payload: CreateShiftPayload) => {
+    await rosterApi.create(payload);
+    reload();
+  }, [reload]);
 
-  return { shifts, weekStart, weekEnd, nextWeek, prevWeek, getWeekShifts, addShift, deleteShift, currentWeekShifts };
+  const updateShift = useCallback(async (id: string, payload: Partial<CreateShiftPayload>) => {
+    await rosterApi.update(id, payload);
+    reload();
+  }, [reload]);
+
+  const deleteShift = useCallback(async (id: string) => {
+    await rosterApi.remove(id);
+    setShifts((prev) => prev.filter((s) => s.id !== id));
+  }, []);
+
+  return { rangeStart, rangeEnd, blocks, loading, error, reload, addShift, updateShift, deleteShift };
 }

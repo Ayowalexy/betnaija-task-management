@@ -5,8 +5,8 @@ import { addDays, format, startOfWeek } from 'date-fns';
 import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Button, Modal } from '@/components/ui/index';
 import { useToast } from '@/hooks/useToast';
-import { usersApi } from '@/services/users';
-import { rosterApi } from '@/services/roster';
+import { usersApi } from '@/api/users';
+import { rosterApi, rowErrors } from '@/api/roster';
 import type { User } from '@/types/index';
 import { parseRosterRows, SAMPLE_HEADERS } from '../rosterImport';
 import type { ParsedShiftRow } from '../rosterImport';
@@ -30,14 +30,23 @@ export function RosterImportModal({ isOpen, onClose, departmentId, departmentNam
   const [fileName, setFileName] = useState<string | null>(null);
   const [rows, setRows] = useState<ParsedShiftRow[]>([]);
   const [parsing, setParsing] = useState(false);
-  const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [membersError, setMembersError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setRows([]);
     setFileName(null);
-    usersApi.list({ departmentId, limit: 500 }).then((r) => setMembers(r.data)).catch(() => {});
+    setMembersError(null);
+    let cancelled = false;
+    // Every member (disabled ones too) so a disabled person's row says so rather than "not a member".
+    usersApi.list({ departmentId, limit: 1000 })
+      .then((r) => { if (!cancelled) setMembers(r.data); })
+      .catch((err: unknown) => {
+        if (!cancelled) setMembersError(err instanceof Error ? err.message : 'Could not load your team members.');
+      });
+    return () => { cancelled = true; };
   }, [isOpen, departmentId]);
 
   const valid = rows.filter((r) => !r.error);
@@ -114,26 +123,35 @@ export function RosterImportModal({ isOpen, onClose, departmentId, departmentNam
     if (f) void handleFile(f);
   }
 
+  /**
+   * One all-or-nothing call. If the server rejects any row nothing is saved, and its per-row
+   * errors (indexed into the rows we sent) are written back onto those rows.
+   */
   async function handleImport() {
-    setImporting({ done: 0, total: valid.length });
-    const failures: ParsedShiftRow[] = [];
-    for (const [i, r] of valid.entries()) {
-      try {
-        await rosterApi.create({ userId: r.userId!, departmentId, date: r.date, startTime: r.startTime, endTime: r.endTime });
-      } catch (err) {
-        failures.push({ ...r, error: err instanceof Error ? err.message : 'Rejected by server' });
-      }
-      setImporting({ done: i + 1, total: valid.length });
-    }
-    setImporting(null);
-    const ok = valid.length - failures.length;
-    if (ok) onImported();
-    if (!failures.length) {
-      toast({ type: 'success', message: `Imported ${ok} shift${ok === 1 ? '' : 's'}.` });
+    if (!valid.length) return;
+    setImporting(true);
+    try {
+      const { created } = await rosterApi.importShifts(
+        departmentId,
+        valid.map((r) => ({ userId: r.userId!, date: r.date, startTime: r.startTime, endTime: r.endTime })),
+      );
+      toast({ type: 'success', message: `Imported ${created} shift${created === 1 ? '' : 's'}.` });
+      onImported();
       onClose();
-    } else {
-      toast({ type: 'error', message: `Imported ${ok}, ${failures.length} failed — see the rows below.` });
-      setRows([...rows.filter((r) => r.error), ...failures]);
+    } catch (err) {
+      const byIndex = rowErrors(err);
+      if (byIndex.size) {
+        const sent = new Map(valid.map((r, i) => [r, byIndex.get(i) ?? null]));
+        setRows((prev) => prev.map((r) => (sent.has(r) && sent.get(r) ? { ...r, error: sent.get(r)! } : r)));
+        toast({
+          type: 'error',
+          message: `Nothing was imported — ${byIndex.size} row${byIndex.size === 1 ? '' : 's'} need fixing (see below).`,
+        });
+      } else {
+        toast({ type: 'error', message: err instanceof Error ? err.message : 'Import failed — nothing was saved.' });
+      }
+    } finally {
+      setImporting(false);
     }
   }
 
@@ -146,14 +164,17 @@ export function RosterImportModal({ isOpen, onClose, departmentId, departmentNam
       closeOnBackdrop={!importing}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={!!importing}>Cancel</Button>
-          <Button onClick={handleImport} disabled={!valid.length || !!importing} loading={!!importing}>
-            {importing ? `Importing ${importing.done}/${importing.total}…` : `Import ${valid.length} shift${valid.length === 1 ? '' : 's'}`}
+          <Button variant="secondary" onClick={onClose} disabled={importing}>Cancel</Button>
+          <Button onClick={() => void handleImport()} disabled={!valid.length || importing || !!membersError} loading={importing}>
+            {importing ? 'Importing…' : `Import ${valid.length} shift${valid.length === 1 ? '' : 's'}`}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
+        {membersError && (
+          <p className="m-0 rounded-md border border-error-border bg-error-bg py-2 px-3 text-sm text-error-text" role="alert">{membersError}</p>
+        )}
         <div className="flex items-center gap-3 flex-wrap py-3 px-4 rounded-md bg-primary-subtle border border-primary-200">
           <FileSpreadsheet size={20} aria-hidden="true" className="text-primary shrink-0" />
           <div className="flex-1 min-w-50 flex flex-col gap-0.5 text-sm text-text-primary [&_span]:text-xs [&_span]:text-text-secondary">

@@ -1,5 +1,5 @@
 import { apiClient, apiGet, apiPost, apiPatch, apiDelete, unwrap } from '../lib/apiClient';
-import type { UtilityRequest, UtilityRequestComment } from '../types/index';
+import type { UtilityRequest, UtilityRequestComment, UtilityRequestStatus } from '../types/index';
 import type { PaginatedResponse } from './tickets';
 
 export interface CreateUtilityRequestPayload {
@@ -13,6 +13,11 @@ export interface CreateUtilityRequestPayload {
 }
 
 export type UpdateUtilityRequestPayload = Partial<Omit<CreateUtilityRequestPayload, 'utilityId' | 'departmentId'>>;
+
+export interface UtilityRequestStatusCounts {
+  total: number;
+  counts: Record<UtilityRequestStatus, number>;
+}
 
 export interface CreateUtilityRequestCommentPayload {
   content: string;
@@ -38,6 +43,23 @@ export const utilityRequestsApi = {
     if (params?.dateTo) query.dateTo = params.dateTo;
     if (params?.search) query.search = params.search;
     return apiGet<PaginatedResponse<UtilityRequest>>('/utility-requests', { params: query });
+  },
+
+  /** Exact per-status totals for the same scope and filters as list() — the status filter is ignored. */
+  statusCounts: async (params?: {
+    departmentIds?: string[];
+    utilityIds?: string[];
+    dateFrom?: string | null;
+    dateTo?: string | null;
+    search?: string;
+  }): Promise<UtilityRequestStatusCounts> => {
+    const query: Record<string, unknown> = {};
+    if (params?.departmentIds?.length) query.departmentIds = params.departmentIds.join(',');
+    if (params?.utilityIds?.length) query.utilityIds = params.utilityIds.join(',');
+    if (params?.dateFrom) query.dateFrom = params.dateFrom;
+    if (params?.dateTo) query.dateTo = params.dateTo;
+    if (params?.search) query.search = params.search;
+    return apiGet<UtilityRequestStatusCounts>('/utility-requests/status-counts', { params: query });
   },
 
   get: async (id: string): Promise<UtilityRequest> => {
