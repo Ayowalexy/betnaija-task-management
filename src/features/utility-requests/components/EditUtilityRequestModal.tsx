@@ -11,6 +11,8 @@ import { utilitiesApi } from '@/api/utilities.js';
 import { editUtilityRequestSchema } from '../schemas.js';
 import type { EditUtilityRequestFormData } from '../schemas.js';
 import { START_TIME_OPTIONS, DURATION_OPTIONS, computeEndTime } from '../timeOptions.js';
+import { hhmm } from '../types.js';
+import { optionChoice } from '../optionAvailability.js';
 
 function minutesBetween(startTime: string, endTime: string): number {
   const [sh, sm] = startTime.split(':').map(Number);
@@ -30,7 +32,8 @@ interface EditUtilityRequestModalProps {
   isOpen: boolean;
   onClose: () => void;
   request: UtilityRequest;
-  onSave: (data: EditUtilityRequestFormData) => void;
+  /** Resolves to whether the save went through; the modal stays open on failure. */
+  onSave: (data: EditUtilityRequestFormData) => Promise<boolean>;
 }
 
 export function EditUtilityRequestModal({
@@ -39,14 +42,29 @@ export function EditUtilityRequestModal({
   request,
   onSave,
 }: EditUtilityRequestModalProps): ReactElement {
-  const [optionChoices, setOptionChoices] = useState<{ value: string; label: string }[]>([]);
+  const [optionChoices, setOptionChoices] = useState<{ value: string; label: string; disabled?: boolean }[]>([]);
+  const startTimeValue = hhmm(request.startTime);
+  const endTimeValue = hhmm(request.endTime);
 
   useEffect(() => {
     if (!isOpen) return;
-    void utilitiesApi.get(request.utilityId).then((utility) => {
-      setOptionChoices(utility.options.map((o) => ({ value: o.id, label: o.name })));
-    });
-  }, [isOpen, request.utilityId]);
+    let cancelled = false;
+    utilitiesApi.get(request.utilityId)
+      .then((utility) => {
+        if (cancelled) return;
+        // Unavailable options can't be switched to — but the one already booked stays selectable.
+        setOptionChoices(utility.options.map((o) => {
+          const choice = optionChoice(o);
+          return o.id === request.utilityOptionId ? { ...choice, disabled: false } : choice;
+        }));
+      })
+      .catch(() => {
+        if (!cancelled && request.utilityOptionName) {
+          setOptionChoices([{ value: request.utilityOptionId, label: request.utilityOptionName }]);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [isOpen, request.utilityId, request.utilityOptionId, request.utilityOptionName]);
 
   const {
     register,
@@ -54,26 +72,26 @@ export function EditUtilityRequestModal({
     control,
     reset,
     setValue,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<EditUtilityRequestFormData>({
     resolver: zodResolver(editUtilityRequestSchema),
     values: {
       utilityOptionId: request.utilityOptionId,
       date: request.date,
-      startTime: request.startTime,
-      endTime: request.endTime,
+      startTime: startTimeValue,
+      endTime: endTimeValue,
       details: request.details ?? '',
     },
   });
 
   const [duration, setDuration] = useState(() =>
-    closestDuration(minutesBetween(request.startTime, request.endTime)),
+    closestDuration(minutesBetween(startTimeValue, endTimeValue)),
   );
   const startTime = useWatch({ control, name: 'startTime' });
 
   useEffect(() => {
-    setDuration(closestDuration(minutesBetween(request.startTime, request.endTime)));
-  }, [request.id, request.startTime, request.endTime]);
+    setDuration(closestDuration(minutesBetween(startTimeValue, endTimeValue)));
+  }, [request.id, startTimeValue, endTimeValue]);
 
   useEffect(() => {
     if (!startTime || !duration) return;
@@ -85,9 +103,8 @@ export function EditUtilityRequestModal({
     onClose();
   }
 
-  function onSubmit(data: EditUtilityRequestFormData): void {
-    onSave(data);
-    handleClose();
+  async function onSubmit(data: EditUtilityRequestFormData): Promise<void> {
+    if (await onSave(data)) handleClose();
   }
 
   return (
@@ -98,10 +115,10 @@ export function EditUtilityRequestModal({
       size="md"
       footer={
         <>
-          <Button variant="secondary" onClick={handleClose}>
+          <Button variant="secondary" onClick={handleClose} disabled={isSubmitting}>
             Cancel
           </Button>
-          <Button type="submit" form="edit-utility-request-form">
+          <Button type="submit" form="edit-utility-request-form" loading={isSubmitting}>
             Save Changes
           </Button>
         </>

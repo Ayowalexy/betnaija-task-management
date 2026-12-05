@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import type { Shift } from '../../../types/index';
-import { USERS } from '../../../mocks/users';
-import { Modal, Button } from '../../../components/ui/index';
+import { useEffect, useState } from 'react';
+import type { Shift, User } from '@/types/index';
+import type { CreateShiftPayload } from '@/api/roster';
+import { usersApi } from '@/api/users';
+import { Modal, Button } from '@/components/ui/index';
 
 const LABEL_CLASS = 'mb-1 block text-xs font-medium text-text-secondary';
 const INPUT_CLASS =
@@ -10,66 +11,113 @@ const INPUT_CLASS =
 interface AddShiftModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAdd: (shift: Omit<Shift, 'id'>) => void;
+  /** Create (no `shift`) or update (`shift` given). Rejects with the backend's message on failure. */
+  onSubmit: (payload: CreateShiftPayload) => Promise<void>;
   departmentId: string;
+  /** When given, the modal edits this shift instead of adding one. */
+  shift?: Shift | null;
+  /** Pre-fills the date when adding from a day cell. */
+  defaultDate?: string;
 }
 
-const EMPTY_SHIFT_FORM = { userId: '', date: '', startTime: '09:00', endTime: '17:00', error: '' };
+interface FormState {
+  userId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+}
 
-export function AddShiftModal({ isOpen, onClose, onAdd, departmentId }: AddShiftModalProps) {
+export function AddShiftModal({ isOpen, onClose, onSubmit, departmentId, shift, defaultDate }: AddShiftModalProps) {
   const [members, setMembers] = useState<User[]>([]);
-  const [form, setForm] = useState(EMPTY_SHIFT_FORM);
-  const { userId, date, startTime, endTime, error } = form;
+  const [form, setForm] = useState<FormState>({ userId: '', date: '', startTime: '09:00', endTime: '17:00' });
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const isEdit = !!shift;
 
   useEffect(() => {
     if (!isOpen) return;
-    void usersApi.list({ departmentId, limit: 200 }).then((res) => setMembers(res.data));
-  }, [isOpen, departmentId]);
+    setError('');
+    setForm(
+      shift
+        ? { userId: shift.userId, date: shift.date, startTime: shift.startTime, endTime: shift.endTime }
+        : { userId: '', date: defaultDate ?? '', startTime: '09:00', endTime: '17:00' },
+    );
+    let cancelled = false;
+    usersApi
+      .list({ departmentId, status: 'active', limit: 500 })
+      .then((res) => {
+        if (cancelled) return;
+        const list = [...res.data].sort((a, b) => a.name.localeCompare(b.name));
+        setMembers(list);
+        if (!shift && list.length) setForm((f) => (f.userId ? f : { ...f, userId: list[0].id }));
+      })
+      .catch(() => {
+        if (!cancelled) setError('Could not load the team members for this department.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, departmentId, shift, defaultDate]);
 
-  function handleSubmit(e: React.FormEvent) {
+  // An edited shift may belong to someone no longer in the active list — keep them selectable.
+  const options = members.some((m) => m.id === form.userId) || !shift
+    ? members.map((m) => ({ id: m.id, name: m.name }))
+    : [{ id: shift.userId, name: shift.userName ?? 'Current assignee' }, ...members.map((m) => ({ id: m.id, name: m.name }))];
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const { userId, date, startTime, endTime } = form;
     if (!userId || !date || !startTime || !endTime) {
-      setForm((f) => ({ ...f, error: 'All fields are required.' }));
+      setError('All fields are required.');
       return;
     }
     if (startTime >= endTime) {
-      setForm((f) => ({ ...f, error: 'End time must be after start time.' }));
+      setError('End time must be after start time.');
       return;
     }
-    onAdd({ userId, departmentId, date, startTime, endTime });
-    setForm(EMPTY_SHIFT_FORM);
-    onClose();
+    setSaving(true);
+    setError('');
+    try {
+      await onSubmit({ userId, departmentId, date, startTime, endTime });
+      onClose();
+    } catch (err) {
+      // Overlaps, non-members, disabled users and department scope are all checked server-side.
+      setError(err instanceof Error ? err.message : 'Could not save the shift.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Add Shift" footer={
+    <Modal isOpen={isOpen} onClose={saving ? () => {} : onClose} title={isEdit ? 'Edit Shift' : 'Add Shift'} footer={
       <div className="flex gap-2 justify-end">
-        <Button variant="ghost" onClick={onClose} type="button">Cancel</Button>
-        <Button variant="primary" type="submit" form="add-shift-form">Add Shift</Button>
+        <Button variant="ghost" onClick={onClose} type="button" disabled={saving}>Cancel</Button>
+        <Button variant="primary" type="submit" form="add-shift-form" loading={saving}>{isEdit ? 'Save Changes' : 'Add Shift'}</Button>
       </div>
     }>
       <form className="flex flex-col gap-4" id="add-shift-form" onSubmit={handleSubmit}>
         <div>
-          <label className={LABEL_CLASS}>Team Member</label>
-          <select className={INPUT_CLASS} value={userId} onChange={(e) => setUserId(e.target.value)}>
-            {deptUsers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+          <label className={LABEL_CLASS} htmlFor="shift-user">Team Member</label>
+          <select id="shift-user" className={INPUT_CLASS} value={form.userId} onChange={(e) => setForm((f) => ({ ...f, userId: e.target.value }))}>
+            {!options.length && <option value="">No active members</option>}
+            {options.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         </div>
         <div>
-          <label className={LABEL_CLASS}>Date</label>
-          <input className={INPUT_CLASS} type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          <label className={LABEL_CLASS} htmlFor="shift-date">Date</label>
+          <input id="shift-date" className={INPUT_CLASS} type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} required />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className={LABEL_CLASS}>Start Time</label>
-            <input className={INPUT_CLASS} type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
+            <label className={LABEL_CLASS} htmlFor="shift-start">Start Time</label>
+            <input id="shift-start" className={INPUT_CLASS} type="time" value={form.startTime} onChange={(e) => setForm((f) => ({ ...f, startTime: e.target.value }))} required />
           </div>
           <div>
-            <label className={LABEL_CLASS}>End Time</label>
-            <input className={INPUT_CLASS} type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
+            <label className={LABEL_CLASS} htmlFor="shift-end">End Time</label>
+            <input id="shift-end" className={INPUT_CLASS} type="time" value={form.endTime} onChange={(e) => setForm((f) => ({ ...f, endTime: e.target.value }))} required />
           </div>
         </div>
-        {error && <p className="m-0 text-error text-xs">{error}</p>}
+        {error && <p className="m-0 text-error text-xs" role="alert">{error}</p>}
       </form>
     </Modal>
   );

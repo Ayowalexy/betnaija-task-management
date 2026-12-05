@@ -10,7 +10,8 @@ import type { RejectUtilityRequestFormData } from '../schemas.js';
 interface RejectRequestModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onReject: (reason: string) => void;
+  /** Resolves to whether the rejection went through; the modal stays open on failure. */
+  onReject: (reason: string) => Promise<boolean>;
 }
 
 export function RejectRequestModal({ isOpen, onClose, onReject }: RejectRequestModalProps): ReactElement {
@@ -18,7 +19,7 @@ export function RejectRequestModal({ isOpen, onClose, onReject }: RejectRequestM
     register,
     handleSubmit,
     reset,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<RejectUtilityRequestFormData>({
     resolver: zodResolver(rejectUtilityRequestSchema),
     defaultValues: { reason: '' },
@@ -29,9 +30,8 @@ export function RejectRequestModal({ isOpen, onClose, onReject }: RejectRequestM
     onClose();
   }
 
-  function onSubmit(data: RejectUtilityRequestFormData): void {
-    onReject(data.reason);
-    handleClose();
+  async function onSubmit(data: RejectUtilityRequestFormData): Promise<void> {
+    if (await onReject(data.reason.trim())) handleClose();
   }
 
   return (
@@ -42,10 +42,10 @@ export function RejectRequestModal({ isOpen, onClose, onReject }: RejectRequestM
       size="sm"
       footer={
         <>
-          <Button variant="secondary" onClick={handleClose}>
+          <Button variant="secondary" onClick={handleClose} disabled={isSubmitting}>
             Cancel
           </Button>
-          <Button variant="danger" type="submit" form="reject-request-form">
+          <Button variant="danger" type="submit" form="reject-request-form" loading={isSubmitting}>
             Reject Request
           </Button>
         </>

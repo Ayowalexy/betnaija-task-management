@@ -146,7 +146,11 @@ export type UtilityRequestLogAction =
   | 'approved'
   | 'rejected'
   | 'cancelled'
-  | 'completed';
+  | 'completed'
+  // Comment-thread events (the thread itself lives in Stream; see utilityRequestsApi.logChatEvent).
+  | 'commented'
+  | 'comment_edited'
+  | 'comment_deleted';
 
 export interface UtilityRequestLogEntry {
   id: string;

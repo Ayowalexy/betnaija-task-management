@@ -24,3 +24,8 @@ export function getUtilityRequestStatusVariant(
       return 'default';
   }
 }
+
+/** Postgres `time` columns arrive as "HH:MM:SS" — the UI and the API's inputs use "HH:MM". */
+export function hhmm(time: string | null | undefined): string {
+  return (time ?? '').slice(0, 5);
+}

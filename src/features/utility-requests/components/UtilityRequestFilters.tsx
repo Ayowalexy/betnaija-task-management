@@ -1,12 +1,11 @@
 import { useState, useRef, useEffect } from 'react';
 import { Search, ChevronDown, X, RotateCcw } from 'lucide-react';
-import type { UtilityRequestFilters as UtilityRequestFiltersState, UtilityRequestStatus, Department, Utility } from '@/types/index.js';
+import type { UtilityRequestFilters as UtilityRequestFiltersState, Department, Utility } from '@/types/index.js';
 import { Input } from '@/components/ui/index.js';
 import { Checkbox } from '@/components/ui/index.js';
 import { Button } from '@/components/ui/index.js';
-import { STATUS_LABELS } from '../types.js';
 
-const STATUSES: UtilityRequestStatus[] = ['pending', 'approved', 'rejected', 'completed', 'cancelled'];
+const SEARCH_DEBOUNCE_MS = 300;
 
 interface MultiSelectDropdownProps {
   label: string;
@@ -80,17 +79,19 @@ export function UtilityRequestFilters({
     onFilterChange({ utilityIds: next });
   }
 
-  function toggleStatus(s: string) {
-    const status = s as UtilityRequestStatus;
-    const next = filters.statuses.includes(status)
-      ? filters.statuses.filter((x) => x !== status)
-      : [...filters.statuses, status];
-    onFilterChange({ statuses: next });
-  }
+  // Typing updates the box at once but only queries the server once the user pauses.
+  const [searchText, setSearchText] = useState(filters.search);
+  useEffect(() => setSearchText(filters.search), [filters.search]);
+  useEffect(() => {
+    if (searchText.trim() === filters.search) return;
+    const t = setTimeout(() => onFilterChange({ search: searchText }), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [searchText, filters.search, onFilterChange]);
 
+  // Status is chosen with the list's tabs, so it isn't part of this bar.
   const hasFilters =
     filters.departmentIds.length > 0 || filters.utilityIds.length > 0 ||
-    filters.statuses.length > 0 || filters.dateFrom || filters.dateTo || filters.search;
+    filters.dateFrom || filters.dateTo || filters.search;
 
   return (
     <div className="flex items-center gap-3 flex-wrap py-3 px-0">
@@ -98,10 +99,10 @@ export function UtilityRequestFilters({
         <Input
           placeholder="Search requests…"
           leftIcon={<Search size={14} />}
-          value={filters.search}
-          onChange={(e) => onFilterChange({ search: e.target.value })}
-          rightIcon={filters.search ? (
-            <button type="button" className="bg-transparent border-0 cursor-pointer p-0 text-text-tertiary flex items-center hover:text-text-primary" onClick={() => onFilterChange({ search: '' })} aria-label="Clear search">
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+          rightIcon={searchText ? (
+            <button type="button" className="bg-transparent border-0 cursor-pointer p-0 text-text-tertiary flex items-center hover:text-text-primary" onClick={() => { setSearchText(''); onFilterChange({ search: '' }); }} aria-label="Clear search">
               <X size={12} />
             </button>
           ) : undefined}
@@ -113,22 +114,19 @@ export function UtilityRequestFilters({
           selected={filters.utilityIds}
           onToggle={toggleUtility}
         />
-        <MultiSelectDropdown
-          label="Department"
-          options={departments.map((d) => ({ value: d.id, label: d.name }))}
-          selected={filters.departmentIds}
-          onToggle={toggleDept}
-        />
-        <MultiSelectDropdown
-          label="Status"
-          options={STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))}
-          selected={filters.statuses}
-          onToggle={toggleStatus}
-        />
+        {departments.length > 0 && (
+          <MultiSelectDropdown
+            label="Department"
+            options={departments.map((d) => ({ value: d.id, label: d.name }))}
+            selected={filters.departmentIds}
+            onToggle={toggleDept}
+          />
+        )}
         <input
           type="date"
           className="py-2 px-3 bg-bg-elevated border border-border-default rounded-md text-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui h-9 hover:border-border-strong focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
           value={filters.dateFrom ?? ''}
+          max={filters.dateTo ?? undefined}
           onChange={(e) => onFilterChange({ dateFrom: e.target.value || null })}
           aria-label="From date"
         />
@@ -136,6 +134,7 @@ export function UtilityRequestFilters({
           type="date"
           className="py-2 px-3 bg-bg-elevated border border-border-default rounded-md text-sm text-text-secondary cursor-pointer transition-colors duration-100 ease-ui h-9 hover:border-border-strong focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
           value={filters.dateTo ?? ''}
+          min={filters.dateFrom ?? undefined}
           onChange={(e) => onFilterChange({ dateTo: e.target.value || null })}
           aria-label="To date"
         />
