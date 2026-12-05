@@ -1,17 +1,17 @@
 import { cn } from '@/lib/cn';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatDistanceToNow, format, addDays, isToday } from 'date-fns';
 import { Ticket, Plus, Calendar, Bell, Inbox, AlertCircle, CheckCircle2, Clock, ArrowRight } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
-import { ticketsApi } from '@/api/tickets';
-import { rosterApi } from '@/api/roster';
-import { notificationsApi } from '@/api/notifications';
+import { useTickets } from '@/queries/tickets';
+import { useShifts } from '@/queries/roster';
+import { useNotificationList } from '@/queries/notifications';
 import { Badge, getStatusVariant, getPriorityVariant } from '@/components/ui/index';
 import { Button } from '@/components/ui/index';
 import { Avatar } from '@/components/ui/index';
 import { PageWrapper } from '@/components/layout/PageWrapper';
-import type { Notification, Shift, Ticket as TicketType } from '@/types/index';
+import type { Notification, Ticket as TicketType } from '@/types/index';
 
 const NON_TERMINAL: TicketType['status'][] = ['open', 'in_progress', 'pending', 'transferred', 'escalated', 'defaulted'];
 
@@ -22,16 +22,6 @@ function localDate(d: Date): string {
 function greeting(d: Date): string {
   const h = d.getHours();
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-}
-
-interface DashboardData {
-  myOpenTickets: TicketType[];
-  myOpenTotal: number;
-  myCreatedTickets: TicketType[];
-  myCreatedTotal: number;
-  upcomingShifts: Shift[];
-  recentNotifs: Notification[];
-  unreadCount: number;
 }
 
 const PRIORITY_BAR: Record<string, string> = {
@@ -57,41 +47,39 @@ export function TeamMemberDashboard() {
   const navigate = useNavigate();
   const currentUser = useAuthStore((s) => s.currentUser);
   const [now] = useState(() => new Date());
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loadError, setLoadError] = useState(false);
-
-  useEffect(() => {
-    if (!currentUser) return;
-    const today = new Date();
-    Promise.all([
-      ticketsApi.list({ assigneeId: currentUser.id, statuses: NON_TERMINAL, limit: 5 }),
-      ticketsApi.list({ requestorId: currentUser.id, limit: 5 }),
-      rosterApi.list({ userId: currentUser.id, dateFrom: localDate(today), dateTo: localDate(addDays(today, 7)) }),
-      notificationsApi.list({ limit: 4 }),
-    ]).then(([open, created, shifts, notifs]) => {
-      setData({
-        myOpenTickets: open.data,
-        myOpenTotal: open.total,
-        myCreatedTickets: created.data,
-        myCreatedTotal: created.total,
-        upcomingShifts: [...shifts.data].sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime)),
-        recentNotifs: notifs.data,
-        unreadCount: notifs.unreadCount,
-      });
-    }).catch(() => setLoadError(true));
-  }, [currentUser]);
+  const userId = currentUser?.id ?? '';
+  const enabled = !!currentUser;
+  const openQuery = useTickets({ assigneeId: userId, statuses: NON_TERMINAL, limit: 5 }, { enabled });
+  const createdQuery = useTickets({ requestorId: userId, limit: 5 }, { enabled });
+  const shiftsQuery = useShifts({ userId, dateFrom: localDate(now), dateTo: localDate(addDays(now, 7)) }, { enabled });
+  const notifsQuery = useNotificationList({ limit: 4 });
+  const queries = [openQuery, createdQuery, shiftsQuery, notifsQuery];
+  const failed = queries.filter((q) => q.isError && !q.data);
 
   if (!currentUser) return null;
-  if (!data) {
+  if (failed.length || queries.some((q) => q.isPending)) {
     return (
       <PageWrapper title="My Dashboard" subtitle="">
-        <p className="p-8 text-sm text-text-secondary">{loadError ? "Couldn't load your dashboard. Refresh to try again." : 'Loading…'}</p>
+        {failed.length ? (
+          <div className="flex flex-col items-start gap-3 p-8">
+            <p className="m-0 text-sm text-text-secondary">Couldn&apos;t load your dashboard. {failed[0].error?.message}</p>
+            <Button variant="secondary" size="sm" onClick={() => failed.forEach((q) => void q.refetch())}>Try again</Button>
+          </div>
+        ) : (
+          <p className="p-8 text-sm text-text-secondary">Loading…</p>
+        )}
       </PageWrapper>
     );
   }
 
   const firstName = currentUser.name.split(' ')[0];
-  const { myOpenTickets, myOpenTotal, myCreatedTickets, myCreatedTotal, upcomingShifts, recentNotifs, unreadCount } = data;
+  const myOpenTickets: TicketType[] = openQuery.data?.data ?? [];
+  const myOpenTotal = openQuery.data?.total ?? 0;
+  const myCreatedTickets: TicketType[] = createdQuery.data?.data ?? [];
+  const myCreatedTotal = createdQuery.data?.total ?? 0;
+  const upcomingShifts = [...(shiftsQuery.data ?? [])].sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
+  const recentNotifs: Notification[] = notifsQuery.data?.data ?? [];
+  const unreadCount = notifsQuery.data?.unreadCount ?? 0;
 
   return (
     <PageWrapper title="My Dashboard" subtitle="">

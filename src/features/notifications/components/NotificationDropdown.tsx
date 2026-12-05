@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { Notification } from '@/types/index';
-import { notificationsApi } from '@/api/notifications';
+import { useNotifications } from '@/hooks/useNotifications';
+import { useMarkNotificationsRead } from '../hooks/useMarkNotificationsRead';
 import { NotificationItem } from './NotificationItem';
 
 interface NotificationDropdownProps {
@@ -11,35 +11,20 @@ interface NotificationDropdownProps {
 
 export function NotificationDropdown({ isOpen, onClose }: NotificationDropdownProps) {
   const navigate = useNavigate();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    notificationsApi.list({ limit: 10 }).then((res) => {
-      setNotifications(res.data);
-    }).catch(() => { /* silent */ });
-  }, [isOpen]);
+  // The latest notifications are already cached (and kept live) for the badge.
+  const { notifications } = useNotifications();
+  const { markRead, markAllRead } = useMarkNotificationsRead();
 
   if (!isOpen) return null;
 
   const recent = notifications.slice(0, 10);
 
-  async function handleMarkAll() {
-    try {
-      await notificationsApi.markAllRead();
-      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-    } catch { /* silent */ }
+  function handleMarkAll() {
+    markAllRead().catch(() => { /* rolled back */ });
   }
 
-  async function handleClick(notif: Notification) {
-    if (!notif.isRead) {
-      try {
-        await notificationsApi.markRead(notif.id);
-        setNotifications((prev) =>
-          prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n))
-        );
-      } catch { /* silent */ }
-    }
+  function handleClick(notif: Notification) {
+    markRead(notif).catch(() => { /* rolled back */ });
     if (notif.ticketId) {
       navigate(`/tickets/${notif.ticketId}`);
     } else if (notif.utilityRequestId) {

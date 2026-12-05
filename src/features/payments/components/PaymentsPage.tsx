@@ -1,15 +1,16 @@
 import { cn } from '@/lib/cn';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search, ExternalLink } from 'lucide-react';
 import { format } from 'date-fns';
 import type { Payment, PaymentStatus } from '@/types/index';
-import { paymentsApi } from '@/api/payments';
 import type { PaymentCounts } from '@/api/payments';
+import { useCompletePayment, useFailPayment, usePayments } from '@/queries/payments';
 import { useAuthStore } from '@/store/authStore';
 import { useToast } from '@/hooks/useToast';
 import { useDebounce } from '@/hooks/useDebounce';
 import { PageWrapper } from '@/components/layout/PageWrapper';
+import { Button } from '@/components/ui/index';
 import { DataTable } from '@/components/shared/DataTable';
 import type { Column } from '@/components/shared/DataTable';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -19,6 +20,7 @@ import { PaymentStatusBadge } from './PaymentStatusBadge';
 type TabFilter = PaymentStatus | 'all';
 const TAB_FILTERS: TabFilter[] = ['all', 'pending', 'completed', 'failed'];
 const PAGE_SIZE = 10;
+const NO_COUNTS: PaymentCounts = { all: 0, pending: 0, completed: 0, failed: 0 };
 
 const METHOD_LABELS: Record<string, string> = {
   bank_transfer: 'Bank Transfer',
@@ -45,11 +47,10 @@ export function PaymentsPage() {
   const [search, setSearch] = useState(searchParams.get('q') ?? '');
   const debouncedSearch = useDebounce(search.trim(), 300);
 
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [total, setTotal] = useState(0);
-  const [counts, setCounts] = useState<PaymentCounts>({ all: 0, pending: 0, completed: 0, failed: 0 });
-  const [loading, setLoading] = useState(true);
-  const [confirm, setConfirm] = useState<{ kind: 'complete' | 'fail'; payment: Payment; busy: boolean } | null>(null);
+  const [confirm, setConfirm] = useState<{ kind: 'complete' | 'fail'; payment: Payment } | null>(null);
+  const completePayment = useCompletePayment();
+  const failPayment = useFailPayment();
+  const busy = completePayment.isPending || failPayment.isPending;
 
   function updateParams(next: { tab?: TabFilter; page?: number; q?: string }): void {
     setSearchParams((prev) => {
@@ -71,49 +72,35 @@ export function PaymentsPage() {
   }, [debouncedSearch]);
 
   const q = searchParams.get('q') ?? '';
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await paymentsApi.list({
-        page,
-        limit: PAGE_SIZE,
-        status: activeTab === 'all' ? undefined : activeTab,
-        search: q || undefined,
-      });
-      setPayments(res.data);
-      setTotal(res.total);
-      setCounts(res.counts);
-    } catch {
-      toast({ type: 'error', message: 'Failed to load payments' });
-    } finally {
-      setLoading(false);
-    }
-  }, [page, activeTab, q, toast]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const params = useMemo(
+    () => ({ page, limit: PAGE_SIZE, status: activeTab === 'all' ? undefined : activeTab, search: q || undefined }),
+    [page, activeTab, q],
+  );
+  const { data, isPending, isFetching, isError, error, refetch } = usePayments(params);
+  const payments = data?.data ?? [];
+  const total = data?.total ?? 0;
+  const counts = data?.counts ?? NO_COUNTS;
 
   async function runConfirmed(): Promise<void> {
     if (!confirm) return;
-    setConfirm({ ...confirm, busy: true });
     try {
-      if (confirm.kind === 'complete') await paymentsApi.complete(confirm.payment.id);
-      else await paymentsApi.fail(confirm.payment.id);
+      // The mutation refreshes the list, the counts and the linked ticket.
+      if (confirm.kind === 'complete') await completePayment.mutateAsync(confirm.payment.id);
+      else await failPayment.mutateAsync(confirm.payment.id);
       toast({ type: 'success', message: confirm.kind === 'complete' ? 'Payment marked as completed' : 'Payment marked as failed' });
       setConfirm(null);
-      await load();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to update payment' });
-      setConfirm((c) => (c ? { ...c, busy: false } : c));
     }
   }
 
+  // Counts appear once loaded (never a misleading 0 while the first request is in flight).
+  const withCount = (label: string, n: number) => (data ? `${label} (${n})` : label);
   const tabs: { key: TabFilter; label: string }[] = [
-    { key: 'all', label: `All (${counts.all})` },
-    { key: 'pending', label: `Pending (${counts.pending})` },
-    { key: 'completed', label: `Completed (${counts.completed})` },
-    { key: 'failed', label: `Failed (${counts.failed})` },
+    { key: 'all', label: withCount('All', counts.all) },
+    { key: 'pending', label: withCount('Pending', counts.pending) },
+    { key: 'completed', label: withCount('Completed', counts.completed) },
+    { key: 'failed', label: withCount('Failed', counts.failed) },
   ];
 
   const columns: Column<Payment>[] = [
@@ -173,7 +160,7 @@ export function PaymentsPage() {
             <button
               type="button"
               className={cn(ACTION_BTN, 'border-border-default bg-bg-subtle text-text-primary hover:bg-bg-muted')}
-              onClick={() => setConfirm({ kind: 'complete', payment: p, busy: false })}
+              onClick={() => setConfirm({ kind: 'complete', payment: p })}
             >
               Complete
             </button>
@@ -181,7 +168,7 @@ export function PaymentsPage() {
               <button
                 type="button"
                 className={cn(ACTION_BTN, 'border-error bg-transparent text-error hover:bg-error-bg')}
-                onClick={() => setConfirm({ kind: 'fail', payment: p, busy: false })}
+                onClick={() => setConfirm({ kind: 'fail', payment: p })}
               >
                 Fail
               </button>
@@ -219,22 +206,30 @@ export function PaymentsPage() {
         </div>
       </div>
 
-      <div className={cn('transition-opacity', loading && 'opacity-60')}>
-        <DataTable
-          columns={columns}
-          data={payments}
-          keyExtractor={(p) => p.id}
-          loading={loading && payments.length === 0}
-          serverPagination={{ page, pageSize: PAGE_SIZE, totalItems: total, onPageChange: (p) => updateParams({ page: p }) }}
-          emptyState={<EmptyState title="No payments found" description="No payments match your current filters." />}
+      {isError && !data ? (
+        <EmptyState
+          title="Couldn't load payments"
+          description={error.message || 'Failed to load payments'}
+          action={<Button variant="secondary" onClick={() => void refetch()}>Try again</Button>}
         />
-      </div>
+      ) : (
+        <div className={cn('transition-opacity', isFetching && !isPending && 'opacity-60')}>
+          <DataTable
+            columns={columns}
+            data={payments}
+            keyExtractor={(p) => p.id}
+            loading={isPending}
+            serverPagination={{ page, pageSize: PAGE_SIZE, totalItems: total, onPageChange: (p) => updateParams({ page: p }) }}
+            emptyState={<EmptyState title="No payments found" description="No payments match your current filters." />}
+          />
+        </div>
+      )}
 
       {confirm && (
         <ConfirmDialog
           isOpen
-          onClose={() => !confirm.busy && setConfirm(null)}
-          loading={confirm.busy}
+          onClose={() => !busy && setConfirm(null)}
+          loading={busy}
           onConfirm={() => void runConfirmed()}
           title={confirm.kind === 'complete' ? 'Mark payment as completed?' : 'Mark payment as failed?'}
           description={

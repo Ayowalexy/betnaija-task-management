@@ -1,11 +1,10 @@
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/index';
 import { useToast } from '@/hooks/useToast';
-import { departmentsApi } from '@/api/departments';
-import { ticketsApi } from '@/api/tickets';
-import type { Department } from '@/types/index';
+import { useDepartments } from '@/queries/departments';
+import { useTransferTicket } from '@/queries/tickets';
 
 interface TransferModalProps {
   isOpen: boolean;
@@ -17,40 +16,34 @@ interface TransferModalProps {
 const EMPTY_TRANSFER_FORM = { toDeptId: '', note: '' };
 
 export function TransferModal({ isOpen, onClose, ticketId, currentDeptId }: TransferModalProps) {
-  const [state, setState] = useState({ form: EMPTY_TRANSFER_FORM, submitting: false });
-  const { form, submitting } = state;
-  const [departments, setDepartments] = useState<Department[]>([]);
+  const [form, setForm] = useState(EMPTY_TRANSFER_FORM);
+  const { data: departments, isPending: loadingDepts, isError: deptsFailed } = useDepartments({ limit: 100 }, { enabled: isOpen });
+  const transfer = useTransferTicket();
+  const submitting = transfer.isPending;
   const { toast } = useToast();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (!isOpen) return;
-    departmentsApi.list({ limit: 100 }).then((res) => setDepartments(res.data)).catch(() => {});
-  }, [isOpen]);
-
-  const otherDepts = departments.filter((d) => d.id !== currentDeptId);
+  const otherDepts = (departments?.data ?? []).filter((d) => d.id !== currentDeptId);
 
   function handleClose() {
-    setState({ form: EMPTY_TRANSFER_FORM, submitting: false });
+    if (submitting) return;
+    setForm(EMPTY_TRANSFER_FORM);
     onClose();
   }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!form.toDeptId) return;
-    setState((s) => ({ ...s, submitting: true }));
     try {
-      await ticketsApi.transfer(ticketId, form.toDeptId, form.note);
+      await transfer.mutateAsync({ id: ticketId, toDepartmentId: form.toDeptId, note: form.note });
       toast({ type: 'success', message: 'Ticket transferred successfully.' });
-      handleClose();
+      setForm(EMPTY_TRANSFER_FORM);
+      onClose();
       // The ticket usually no longer belongs to the department that granted access to whoever
-      // just transferred it — re-fetching in place would 403/404 and flash "not found". Go back
-      // to the list instead of staying on a page that may no longer be viewable.
+      // just transferred it, so the page may no longer be viewable. Go back to the list.
       navigate('/tickets');
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error && err.message ? err.message : 'Failed to transfer ticket.' });
-    } finally {
-      setState((s) => ({ ...s, submitting: false }));
     }
   }
 
@@ -70,10 +63,12 @@ export function TransferModal({ isOpen, onClose, ticketId, currentDeptId }: Tran
             id="transfer-dept"
             className="py-2 px-3 border border-border-default rounded-md text-sm bg-bg-elevated text-text-primary transition-colors duration-100 ease-ui h-9.5 focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
             value={form.toDeptId}
-            onChange={(e) => setState((s) => ({ ...s, form: { ...s.form, toDeptId: e.target.value } }))}
+            onChange={(e) => setForm((f) => ({ ...f, toDeptId: e.target.value }))}
             required
           >
-            <option value="">Select department…</option>
+            <option value="">
+              {deptsFailed ? 'Could not load departments' : loadingDepts ? 'Loading departments…' : 'Select department…'}
+            </option>
             {otherDepts.map((d) => (
               <option key={d.id} value={d.id}>{d.name}</option>
             ))}
@@ -85,7 +80,7 @@ export function TransferModal({ isOpen, onClose, ticketId, currentDeptId }: Tran
             id="transfer-note"
             className="p-3 border border-border-default rounded-md text-sm font-[inherit] bg-bg-elevated text-text-primary resize-y transition-colors duration-100 ease-ui focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
             value={form.note}
-            onChange={(e) => setState((s) => ({ ...s, form: { ...s.form, note: e.target.value } }))}
+            onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
             placeholder="Reason for transfer (optional)…"
             rows={3}
           />

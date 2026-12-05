@@ -1,17 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Ticket, CheckCircle, Clock, Activity } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 import { formatDistanceToNow } from 'date-fns';
 import { useAuthStore } from '@/store/authStore';
-import { ticketsApi } from '@/api/tickets';
-import type { TicketActivity } from '@/api/tickets';
-import { rosterApi } from '@/api/roster';
-import { insightsApi } from '@/api/insights';
-import type { InsightKpis, AgentRow } from '@/api/insights';
-import type { Shift } from '@/types/index';
+import { useTicketActivity, useTickets } from '@/queries/tickets';
+import { useShifts } from '@/queries/roster';
+import { useInsights } from '@/queries/insights';
 import { PageWrapper } from '@/components/layout/PageWrapper';
-import { Avatar } from '@/components/ui/index';
+import { Avatar, Button } from '@/components/ui/index';
 import { StatCard } from './StatCard';
 
 /** Local calendar date (YYYY-MM-DD) — roster dates are local days, not UTC. */
@@ -23,33 +20,24 @@ export function DeptHeadDashboard() {
   const currentUser = useAuthStore((s) => s.currentUser);
   const deptName = currentUser?.departmentName;
 
-  const [openCount, setOpenCount] = useState(0);
-  const [inProgressCount, setInProgressCount] = useState(0);
-  const [kpis, setKpis] = useState<InsightKpis | null>(null);
-  const [agents, setAgents] = useState<AgentRow[]>([]);
-  const [todayShifts, setTodayShifts] = useState<Shift[]>([]);
-  const [recentActivity, setRecentActivity] = useState<TicketActivity[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [today] = useState(() => localDate());
+  // Ticket lists are scoped to the department server-side; `total` gives exact counts.
+  const openQuery = useTickets({ statuses: ['open'], limit: 1 });
+  const progressQuery = useTickets({ statuses: ['in_progress'], limit: 1 });
+  const insightsQuery = useInsights({ datePreset: 'last_7_days', sections: ['kpis', 'agents'] });
+  const shiftsQuery = useShifts({ dateFrom: today, dateTo: today });
+  const activityQuery = useTicketActivity(5);
+  const queries = [openQuery, progressQuery, insightsQuery, shiftsQuery, activityQuery];
+  const loading = queries.some((q) => q.isPending);
+  const failed = queries.filter((q) => q.isError && !q.data);
 
-  useEffect(() => {
-    const today = localDate();
-    // Ticket lists are scoped to the department server-side; `total` gives exact counts.
-    Promise.all([
-      ticketsApi.list({ statuses: ['open'], limit: 1 }),
-      ticketsApi.list({ statuses: ['in_progress'], limit: 1 }),
-      insightsApi.get({ datePreset: 'last_7_days', sections: ['kpis', 'agents'] }),
-      rosterApi.list({ dateFrom: today, dateTo: today }),
-      ticketsApi.activity(5),
-    ]).then(([openRes, progressRes, insights, shifts, activity]) => {
-      setOpenCount(openRes.total);
-      setInProgressCount(progressRes.total);
-      setKpis(insights.kpis ?? null);
-      setAgents(insights.agents ?? []);
-      setTodayShifts(shifts.data.filter((s) => !currentUser?.departmentId || s.departmentId === currentUser.departmentId));
-      setRecentActivity(activity);
-    }).catch(() => setLoadError(true)).finally(() => setLoading(false));
-  }, [currentUser?.departmentId]);
+  const openCount = openQuery.data?.total ?? 0;
+  const inProgressCount = progressQuery.data?.total ?? 0;
+  const kpis = insightsQuery.data?.kpis ?? null;
+  const agents = insightsQuery.data?.agents ?? [];
+  const deptId = currentUser?.departmentId;
+  const todayShifts = (shiftsQuery.data ?? []).filter((s) => !deptId || s.departmentId === deptId);
+  const recentActivity = activityQuery.data ?? [];
 
   // Current open workload per person (from the insights "agents" section).
   const workloadData = agents.map((a) => ({ name: a.name.split(' ')[0], tickets: a.open }));
@@ -57,10 +45,21 @@ export function DeptHeadDashboard() {
   const slaRate = kpis?.slaComplianceRate ?? null;
   const title = `${deptName ?? 'Department'} Dashboard`;
 
-  if (loading || loadError) {
+  if (failed.length) {
     return (
       <PageWrapper title={title} subtitle="Your department at a glance">
-        <p className="p-8 text-sm text-text-secondary">{loadError ? "Couldn't load the dashboard. Refresh to try again." : 'Loading…'}</p>
+        <div className="flex flex-col items-start gap-3 p-8">
+          <p className="m-0 text-sm text-text-secondary">Couldn&apos;t load the dashboard. {failed[0].error?.message}</p>
+          <Button variant="secondary" size="sm" onClick={() => failed.forEach((q) => void q.refetch())}>Try again</Button>
+        </div>
+      </PageWrapper>
+    );
+  }
+
+  if (loading) {
+    return (
+      <PageWrapper title={title} subtitle="Your department at a glance">
+        <p className="p-8 text-sm text-text-secondary">Loading…</p>
       </PageWrapper>
     );
   }

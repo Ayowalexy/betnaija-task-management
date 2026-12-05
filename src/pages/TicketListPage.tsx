@@ -1,8 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useMemo } from 'react';
 import type { ReactElement } from 'react';
-import type { Ticket } from '../types/index';
 import { useAuthStore } from '../store/authStore';
-import { ticketsApi } from '../api/tickets';
+import { useTickets } from '../queries/tickets';
 import { useDebounce } from '../hooks/useDebounce';
 import { useTicketFilters } from '../features/tickets/hooks/useTicketFilters';
 import { TicketList } from '../features/tickets/components/TicketList';
@@ -21,9 +20,6 @@ export function TicketListPage(): ReactElement {
   const { filters, page, sortBy, sortOrder } = useTicketFilters();
   const search = useDebounce(filters.search.trim().replace(/^#/, ''), 300);
 
-  const [state, setState] = useState({ tickets: [] as Ticket[], total: 0, loading: true, error: null as string | null });
-  const { tickets, total, loading, error } = state;
-
   const isAdmin = currentUser?.role === 'root_admin';
   const isDeptHead = currentUser?.role === 'dept_head';
   // Visibility is enforced by the API: an admin sees everything; everyone else sees their own
@@ -31,49 +27,36 @@ export function TicketListPage(): ReactElement {
   const title = isAdmin ? 'All Tickets' : 'Department Tickets';
 
   const { departmentIds, statuses, priorities, assigneeId, dateFrom, dateTo, slaBreachedFrom, slaBreachedTo } = filters;
-  const deptKey = departmentIds.join(',');
-  const statusKey = statuses.join(',');
-  const priorityKey = priorities.join(',');
 
-  useEffect(() => {
-    let cancelled = false;
-    setState((s) => ({ ...s, loading: true, error: null }));
+  // Built from the URL params; the query key is hashed by value, so only real changes refetch.
+  const params = useMemo(() => ({
+    page,
+    limit: PAGE_SIZE,
+    search: search || undefined,
+    // Only the root admin may filter by department; drop a leftover param for anyone else.
+    departmentIds: isAdmin && departmentIds.length ? departmentIds : undefined,
+    statuses: statuses.length ? statuses : undefined,
+    priorities: priorities.length ? priorities : undefined,
+    assigneeId: assigneeId ?? undefined,
+    dateFrom: dayBoundary(dateFrom, false),
+    dateTo: dayBoundary(dateTo, true),
+    slaBreachedFrom: dayBoundary(slaBreachedFrom, false),
+    slaBreachedTo: dayBoundary(slaBreachedTo, true),
+    sortBy,
+    sortOrder,
+  }), [page, search, isAdmin, departmentIds, statuses, priorities, assigneeId, dateFrom, dateTo, slaBreachedFrom, slaBreachedTo, sortBy, sortOrder]);
 
-    ticketsApi.list({
-      page,
-      limit: PAGE_SIZE,
-      search: search || undefined,
-      // Only the root admin may filter by department; drop a leftover param for anyone else.
-      departmentIds: isAdmin && deptKey ? deptKey.split(',') : undefined,
-      statuses: statusKey ? (statusKey.split(',') as Ticket['status'][]) : undefined,
-      priorities: priorityKey ? (priorityKey.split(',') as Ticket['priority'][]) : undefined,
-      assigneeId: assigneeId ?? undefined,
-      dateFrom: dayBoundary(dateFrom, false),
-      dateTo: dayBoundary(dateTo, true),
-      slaBreachedFrom: dayBoundary(slaBreachedFrom, false),
-      slaBreachedTo: dayBoundary(slaBreachedTo, true),
-      sortBy,
-      sortOrder,
-    })
-      .then((res) => {
-        if (!cancelled) setState({ tickets: res.data, total: res.total, loading: false, error: null });
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setState((s) => ({ ...s, loading: false, error: err instanceof Error && err.message ? err.message : 'Failed to load tickets' }));
-        }
-      });
-
-    return () => { cancelled = true; };
-  }, [page, search, isAdmin, deptKey, statusKey, priorityKey, assigneeId, dateFrom, dateTo, slaBreachedFrom, slaBreachedTo, sortBy, sortOrder]);
+  const { data, isPending, isFetching, error, refetch } = useTickets(params);
 
   return (
     <TicketList
       title={title}
-      tickets={tickets}
-      total={total}
-      loading={loading}
-      error={error}
+      tickets={data?.data ?? []}
+      total={data?.total ?? 0}
+      loading={isPending}
+      refreshing={isFetching && !isPending}
+      error={data ? null : (error?.message || (error ? 'Failed to load tickets' : null))}
+      onRetry={() => void refetch()}
       pageSize={PAGE_SIZE}
       showDepartmentFilter={isAdmin}
       showAssigneeFilter={isAdmin || isDeptHead}

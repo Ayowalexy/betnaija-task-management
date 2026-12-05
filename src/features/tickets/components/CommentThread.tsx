@@ -8,9 +8,8 @@ import { Avatar, Button } from '@/components/ui/index';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useAuthStore } from '@/store/authStore';
 import { useToast } from '@/hooks/useToast';
-import { ticketsApi } from '@/api/tickets';
-import { usersApi } from '@/api/users';
-import type { DirectoryUser } from '@/api/users';
+import { useAddComment, useDeleteComment, useToggleReaction, useUpdateComment } from '@/queries/tickets';
+import { useUserDirectory } from '@/queries/users';
 import { renderMarkdown } from '@/lib/renderMarkdown';
 
 const REACTIONS = ['👍', '❤️', '😂', '🎉'];
@@ -204,19 +203,14 @@ function CommentInput({ replyTo, onCancelReply, onSubmit }: CommentInputProps) {
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
-  const [directory, setDirectory] = useState<DirectoryUser[] | null>(null);
+  // The user directory is only fetched once someone starts an @mention (then stays cached).
+  const { data: directory } = useUserDirectory({ enabled: mentionQuery !== null });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (replyTo) textareaRef.current?.focus();
   }, [replyTo]);
-
-  // The user directory is only needed once someone starts an @mention.
-  useEffect(() => {
-    if (mentionQuery === null || directory) return;
-    usersApi.listDirectory().then(setDirectory).catch(() => setDirectory([]));
-  }, [mentionQuery, directory]);
 
   function handleChange(e: ChangeEvent<HTMLTextAreaElement>) {
     const val = e.target.value;
@@ -347,19 +341,22 @@ interface CommentThreadProps {
   ticketId: string;
   /** Comments and activity entries from GET /tickets/:id, oldest first. */
   comments: Comment[];
-  /** Re-fetches the ticket after any change to the thread. */
-  onRefresh: () => void;
 }
 
 type FeedItem =
   | { kind: 'activity'; comment: Comment }
   | { kind: 'comment'; comment: Comment; replies: Comment[] };
 
-export function CommentThread({ ticketId, comments, onRefresh }: CommentThreadProps) {
+export function CommentThread({ ticketId, comments }: CommentThreadProps) {
   const currentUser = useAuthStore((s) => s.currentUser);
   const isAdmin = currentUser?.role === 'root_admin';
   const { toast } = useToast();
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
+  // Each mutation refreshes the ticket (and with it this thread) once it succeeds.
+  const addComment = useAddComment();
+  const updateComment = useUpdateComment();
+  const deleteComment = useDeleteComment();
+  const toggleReaction = useToggleReaction();
   const listRef = useRef<HTMLDivElement>(null);
   const prevCountRef = useRef(0);
 
@@ -407,9 +404,8 @@ export function CommentThread({ ticketId, comments, onRefresh }: CommentThreadPr
 
   async function handleSubmit(content: string, files: File[]): Promise<boolean> {
     try {
-      await ticketsApi.addComment(ticketId, { content, replyToId: replyTo?.id ?? null, files });
+      await addComment.mutateAsync({ ticketId, payload: { content, replyToId: replyTo?.id ?? null, files } });
       setReplyTo(null);
-      onRefresh();
       return true;
     } catch (err) {
       toast({ type: 'error', message: errorMessage(err, 'Failed to post comment.') });
@@ -419,8 +415,7 @@ export function CommentThread({ ticketId, comments, onRefresh }: CommentThreadPr
 
   async function handleEdit(commentId: string, content: string): Promise<boolean> {
     try {
-      await ticketsApi.updateComment(ticketId, commentId, content);
-      onRefresh();
+      await updateComment.mutateAsync({ ticketId, commentId, content });
       return true;
     } catch (err) {
       toast({ type: 'error', message: errorMessage(err, 'Failed to update comment.') });
@@ -430,9 +425,8 @@ export function CommentThread({ ticketId, comments, onRefresh }: CommentThreadPr
 
   async function handleDelete(commentId: string) {
     try {
-      await ticketsApi.deleteComment(ticketId, commentId);
+      await deleteComment.mutateAsync({ ticketId, commentId });
       toast({ type: 'success', message: 'Comment deleted.' });
-      onRefresh();
     } catch (err) {
       toast({ type: 'error', message: errorMessage(err, 'Failed to delete comment.') });
     }
@@ -440,8 +434,7 @@ export function CommentThread({ ticketId, comments, onRefresh }: CommentThreadPr
 
   async function handleReact(commentId: string, emoji: string) {
     try {
-      await ticketsApi.toggleReaction(ticketId, commentId, emoji);
-      onRefresh();
+      await toggleReaction.mutateAsync({ ticketId, commentId, emoji });
     } catch (err) {
       toast({ type: 'error', message: errorMessage(err, 'Failed to update reaction.') });
     }

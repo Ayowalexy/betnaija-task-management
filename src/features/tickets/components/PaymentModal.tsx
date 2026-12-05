@@ -3,14 +3,12 @@ import type { FormEvent } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/index';
 import { useToast } from '@/hooks/useToast';
-import { paymentsApi } from '@/api/payments';
+import { useCreatePayment } from '@/queries/payments';
 
 interface PaymentModalProps {
   isOpen: boolean;
   onClose: () => void;
   ticketId: string;
-  /** Called after a payment is recorded (e.g. to refresh the ticket). */
-  onCreated?: () => void;
 }
 
 const EMPTY_PAYMENT_FORM: { amount: string; description: string; method: 'bank_transfer' | 'paystack' } = {
@@ -19,22 +17,24 @@ const EMPTY_PAYMENT_FORM: { amount: string; description: string; method: 'bank_t
   method: 'bank_transfer',
 };
 
-export function PaymentModal({ isOpen, onClose, ticketId, onCreated }: PaymentModalProps) {
-  const [state, setState] = useState({ form: EMPTY_PAYMENT_FORM, submitting: false });
-  const { form, submitting } = state;
+export function PaymentModal({ isOpen, onClose, ticketId }: PaymentModalProps) {
+  const [form, setForm] = useState(EMPTY_PAYMENT_FORM);
+  // Refreshes the payments list and the ticket once the payment is recorded.
+  const createPayment = useCreatePayment();
+  const submitting = createPayment.isPending;
   const { toast } = useToast();
 
   function handleClose() {
-    setState({ form: EMPTY_PAYMENT_FORM, submitting: false });
+    if (submitting) return;
+    setForm(EMPTY_PAYMENT_FORM);
     onClose();
   }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!form.amount || Number(form.amount) <= 0) return;
-    setState((s) => ({ ...s, submitting: true }));
     try {
-      const { payment, authorizationUrl } = await paymentsApi.create({
+      const { payment, authorizationUrl } = await createPayment.mutateAsync({
         ticketId,
         amount: Number(form.amount),
         method: form.method,
@@ -43,11 +43,10 @@ export function PaymentModal({ isOpen, onClose, ticketId, onCreated }: PaymentMo
       toast({ type: 'success', message: `Payment ${payment.reference} initiated.` });
       // Paystack: hand the payer the hosted checkout in a new tab.
       if (authorizationUrl) window.open(authorizationUrl, '_blank', 'noopener');
-      onCreated?.();
-      handleClose();
+      setForm(EMPTY_PAYMENT_FORM);
+      onClose();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Could not initiate the payment.' });
-      setState((s) => ({ ...s, submitting: false }));
     }
   }
 
@@ -70,7 +69,7 @@ export function PaymentModal({ isOpen, onClose, ticketId, onCreated }: PaymentMo
             type="number"
             className="py-2 px-3 border border-border-default rounded-md text-sm bg-bg-elevated text-text-primary h-9.5 transition-colors duration-100 ease-ui focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
             value={form.amount}
-            onChange={(e) => setState((s) => ({ ...s, form: { ...s.form, amount: e.target.value } }))}
+            onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
             placeholder="0.00"
             min="1"
             step="0.01"
@@ -83,7 +82,7 @@ export function PaymentModal({ isOpen, onClose, ticketId, onCreated }: PaymentMo
             id="pay-desc"
             className="p-3 border border-border-default rounded-md text-sm font-[inherit] bg-bg-elevated text-text-primary resize-y transition-colors duration-100 ease-ui focus:outline-none focus:border-border-focus focus:shadow-(--shadow-focus)"
             value={form.description}
-            onChange={(e) => setState((s) => ({ ...s, form: { ...s.form, description: e.target.value } }))}
+            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
             placeholder="Payment description…"
             rows={2}
           />
@@ -97,7 +96,7 @@ export function PaymentModal({ isOpen, onClose, ticketId, onCreated }: PaymentMo
                 name="method"
                 value="bank_transfer"
                 checked={form.method === 'bank_transfer'}
-                onChange={() => setState((s) => ({ ...s, form: { ...s.form, method: 'bank_transfer' } }))}
+                onChange={() => setForm((f) => ({ ...f, method: 'bank_transfer' }))}
               />
               Bank Transfer
             </label>
@@ -107,7 +106,7 @@ export function PaymentModal({ isOpen, onClose, ticketId, onCreated }: PaymentMo
                 name="method"
                 value="paystack"
                 checked={form.method === 'paystack'}
-                onChange={() => setState((s) => ({ ...s, form: { ...s.form, method: 'paystack' } }))}
+                onChange={() => setForm((f) => ({ ...f, method: 'paystack' }))}
               />
               Paystack
             </label>
