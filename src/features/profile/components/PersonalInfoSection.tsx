@@ -5,9 +5,8 @@ import { Check, Lock, Phone, Save } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { User } from '@/types/index';
 import { Button, Input } from '@/components/ui/index';
-import { useAuthStore } from '@/store/authStore';
 import { useToast } from '@/hooks/useToast';
-import { profileApi } from '@/api/profile';
+import { useUpdateProfile } from '@/queries/profile';
 import { formatRole } from '@/lib/roles';
 import { profileSchema } from '../schemas';
 import type { ProfileFormData } from '../schemas';
@@ -27,7 +26,7 @@ interface Props {
 
 export function PersonalInfoSection({ user, departmentName }: Props): ReactElement {
   const { toast } = useToast();
-  const updateCurrentUser = useAuthStore((s) => s.updateCurrentUser);
+  const updateProfile = useUpdateProfile();
   const {
     register,
     handleSubmit,
@@ -44,17 +43,12 @@ export function PersonalInfoSection({ user, departmentName }: Props): ReactEleme
 
   async function onSave(data: ProfileFormData) {
     try {
-      const updated = await profileApi.update({
+      // Name and avatar appear across the app (top bar, comments, chat); useUpdateProfile
+      // updates the signed-in user in the store as well.
+      const updated = await updateProfile.mutateAsync({
         name: data.name.trim(),
         avatarColor: data.avatarColor,
         phoneNumber: data.phoneNumber.replace(/[\s-]/g, ''),
-      });
-      // Name and avatar appear across the app (top bar, comments, chat) — update the signed-in user.
-      updateCurrentUser({
-        name: updated.name,
-        avatarInitials: updated.avatarInitials,
-        avatarColor: updated.avatarColor,
-        phoneNumber: updated.phoneNumber ?? null,
       });
       reset({ ...data, name: updated.name, phoneNumber: updated.phoneNumber ?? '' });
       toast({ type: 'success', message: 'Profile updated.' });

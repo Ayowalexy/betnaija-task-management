@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { ReactElement } from 'react';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
@@ -6,8 +6,7 @@ import { format, formatDistanceToNow } from 'date-fns';
 import { Clock, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/index';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { reportsApi } from '@/api/reports';
-import type { SharedReportView } from '@/api/reports';
+import { useSharedReport } from '@/queries/reports';
 import logo from '@/assets/logo.png';
 import { InsightsView } from '../InsightsView';
 import { InsightsSkeleton } from '../InsightsSkeleton';
@@ -16,28 +15,22 @@ import { DATE_PRESET_OPTIONS } from '../../constants';
 /** Public, read-only report view opened from a share link — no sign-in, no app chrome. */
 export function SharedReportPage(): ReactElement {
   const { token = '' } = useParams();
-  const [view, setView] = useState<SharedReportView | null>(null);
-  const [error, setError] = useState<{ title: string; description: string } | null>(null);
+  const sharedQuery = useSharedReport(token || undefined);
+  const view = sharedQuery.data ?? null;
+  const reportName = view?.report.name;
 
   useEffect(() => {
-    document.title = 'Shared report — Bet9ja';
-    reportsApi
-      .viewShared(token)
-      .then((v) => {
-        setView(v);
-        document.title = `${v.report.name} — Bet9ja`;
-      })
-      .catch((err: unknown) => {
-        const status = axios.isAxiosError(err) ? err.response?.status : undefined;
-        setError(
-          status === 410
-            ? { title: 'This link has expired', description: 'Ask the person who shared it for a new link.' }
-            : status === 429
-              ? { title: 'Too many requests', description: 'Please wait a moment and refresh the page.' }
-              : { title: 'Link not available', description: 'This report link is invalid or has been revoked.' },
-        );
-      });
-  }, [token]);
+    document.title = reportName ? `${reportName} — Bet9ja` : 'Shared report — Bet9ja';
+  }, [reportName]);
+
+  const status = axios.isAxiosError(sharedQuery.error) ? sharedQuery.error.response?.status : undefined;
+  const error = !token || (sharedQuery.isError && !view)
+    ? status === 410
+      ? { title: 'This link has expired', description: 'Ask the person who shared it for a new link.' }
+      : status === 429
+        ? { title: 'Too many requests', description: 'Please wait a moment and refresh the page.' }
+        : { title: 'Link not available', description: 'This report link is invalid or has been revoked.' }
+    : null;
 
   if (error) {
     return (

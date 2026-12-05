@@ -1,55 +1,29 @@
-import { useState, useEffect, useCallback } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Wrench, ListChecks, CalendarCheck2 } from 'lucide-react';
 import { PageWrapper } from '@/components/layout/PageWrapper.js';
 import { Button } from '@/components/ui/index.js';
 import { EmptyState } from '@/components/shared/EmptyState.js';
-import { useToast } from '@/hooks/useToast.js';
 import { useModal } from '@/hooks/useModal.js';
-import { utilitiesApi } from '@/api/utilities.js';
-import type { Utility } from '@/types/index.js';
+import { cn } from '@/lib/cn';
+import { useUtilities } from '@/queries/utilities';
 import { UtilityCard } from './UtilityCard.js';
 import { CreateUtilityModal } from './CreateUtilityModal.js';
 
 export function UtilitiesPage(): ReactElement {
   const navigate = useNavigate();
-  const { toast } = useToast();
   const { isOpen, open, close } = useModal();
 
-  const [utilities, setUtilities] = useState<Utility[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchUtilities = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await utilitiesApi.list();
-      setUtilities(result.data);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load utilities';
-      setError(message);
-      toast({ type: 'error', message });
-    } finally {
-      setLoading(false);
-    }
-  }, [toast]);
-
-  useEffect(() => {
-    void fetchUtilities();
-  }, [fetchUtilities]);
+  const utilitiesQuery = useUtilities();
+  const utilities = utilitiesQuery.data?.data ?? [];
+  const loading = utilitiesQuery.isPending;
+  const error = utilitiesQuery.isError && !utilitiesQuery.data ? utilitiesQuery.error.message : null;
 
   function handleCardClick(id: string): void {
     void navigate(`/utilities/${id}`);
   }
 
-  function handleCreateSuccess(): void {
-    close();
-    void fetchUtilities();
-  }
-
-  const totalUtilities = utilities.length;
+  const totalUtilities = utilitiesQuery.data?.total ?? utilities.length;
   const totalOptions = utilities.reduce((sum, u) => sum + u.options.length, 0);
   const totalSynced = utilities.filter((u) => u.calendar.enabled).length;
 
@@ -107,7 +81,7 @@ export function UtilitiesPage(): ReactElement {
             icon={<Wrench size={40} />}
             title="Failed to load utilities"
             description={error}
-            action={<Button onClick={() => void fetchUtilities()}>Retry</Button>}
+            action={<Button onClick={() => void utilitiesQuery.refetch()}>Retry</Button>}
           />
         ) : utilities.length === 0 ? (
           <EmptyState
@@ -121,7 +95,12 @@ export function UtilitiesPage(): ReactElement {
             }
           />
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,_minmax(280px,_1fr))] gap-5 [@media(max-width:640px)]:grid-cols-[1fr]">
+          <div
+            className={cn(
+              'grid grid-cols-[repeat(auto-fill,_minmax(280px,_1fr))] gap-5 [@media(max-width:640px)]:grid-cols-[1fr] transition-opacity',
+              utilitiesQuery.isFetching && !loading && 'opacity-60',
+            )}
+          >
             {utilities.map((utility) => (
               <UtilityCard key={utility.id} utility={utility} onClick={handleCardClick} />
             ))}
@@ -129,7 +108,7 @@ export function UtilitiesPage(): ReactElement {
         )}
       </div>
 
-      <CreateUtilityModal isOpen={isOpen} onClose={close} onSuccess={handleCreateSuccess} />
+      <CreateUtilityModal isOpen={isOpen} onClose={close} />
     </PageWrapper>
   );
 }

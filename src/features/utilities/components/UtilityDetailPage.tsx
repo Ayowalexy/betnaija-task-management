@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import type { ReactElement } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Trash2, Save, ListChecks, CalendarCheck2, CalendarOff } from 'lucide-react';
@@ -12,10 +12,10 @@ import { Select } from '@/components/ui/index.js';
 import { Checkbox } from '@/components/ui/index.js';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog.js';
 import { EmptyState } from '@/components/shared/EmptyState.js';
-import { utilitiesApi } from '@/api/utilities.js';
+import { useAddUtilityOption, useRemoveUtility, useRemoveUtilityOption, useUpdateUtility, useUtility } from '@/queries/utilities';
 import { useToast } from '@/hooks/useToast.js';
 import { useModal } from '@/hooks/useModal.js';
-import type { CalendarProvider, CalendarSyncMode, Utility } from '@/types/index.js';
+import type { CalendarProvider, CalendarSyncMode } from '@/types/index.js';
 import { calendarProviderOptions, calendarSyncModeOptions } from '../schemas.js';
 
 const TABS = [
@@ -51,9 +51,8 @@ interface CalendarForm {
   provider: string;
   address: string;
   syncMode: string;
-  saving: boolean;
 }
-const INITIAL_CALENDAR_FORM: CalendarForm = { enabled: null, provider: '', address: '', syncMode: '', saving: false };
+const INITIAL_CALENDAR_FORM: CalendarForm = { enabled: null, provider: '', address: '', syncMode: '' };
 
 export function UtilityDetailPage(): ReactElement {
   const { id } = useParams<{ id: string }>();
@@ -71,36 +70,26 @@ export function UtilityDetailPage(): ReactElement {
     });
   }
 
-  const [utility, setUtility] = useState<Utility | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const utilityQuery = useUtility(id);
+  const utility = utilityQuery.data ?? null;
+  const loading = utilityQuery.isPending && !!id;
+  const error = utilityQuery.isError && !utility ? utilityQuery.error.message : null;
 
-  const [description, setDescription] = useState({ value: '', saving: false });
-  const [newOption, setNewOption] = useState({ name: '', saving: false });
+  const [description, setDescription] = useState({ value: '' });
+  const [newOption, setNewOption] = useState({ name: '' });
   const [removeOptionId, setRemoveOptionId] = useState<string | null>(null);
 
   const [calendarForm, setCalendarForm] = useState<CalendarForm>(INITIAL_CALENDAR_FORM);
 
   const deleteModal = useModal();
 
-  const fetchUtility = useCallback(async () => {
-    if (!id) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await utilitiesApi.get(id);
-      setUtility(data);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load utility';
-      setError(message);
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    void fetchUtility();
-  }, [fetchUtility]);
+  // One mutation per section so each save button shows its own spinner.
+  const updateDescription = useUpdateUtility();
+  const updateCalendar = useUpdateUtility();
+  const updateStatus = useUpdateUtility();
+  const addOption = useAddUtilityOption();
+  const removeOption = useRemoveUtilityOption();
+  const removeUtility = useRemoveUtility();
 
   if (loading) {
     return (
@@ -126,47 +115,38 @@ export function UtilityDetailPage(): ReactElement {
   const effectiveCalendarEnabled = calendarForm.enabled ?? isSynced;
 
   async function handleSaveDescription(): Promise<void> {
-    setDescription((d) => ({ ...d, saving: true }));
     try {
-      const updated = await utilitiesApi.update(utility!.id, { description: description.value.trim() || utility!.description });
-      setUtility(updated);
+      await updateDescription.mutateAsync({ id: utility!.id, payload: { description: description.value.trim() || utility!.description } });
       toast({ type: 'success', message: 'Description updated' });
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to update description' });
-    } finally {
-      setDescription((d) => ({ ...d, saving: false }));
     }
   }
 
   async function handleAddOption(): Promise<void> {
     const name = newOption.name.trim();
     if (!name) return;
-    setNewOption((o) => ({ ...o, saving: true }));
     try {
-      await utilitiesApi.addOption(utility!.id, name);
-      setNewOption({ name: '', saving: false });
+      await addOption.mutateAsync({ utilityId: utility!.id, name });
+      setNewOption({ name: '' });
       toast({ type: 'success', message: 'Option added' });
-      await fetchUtility();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to add option' });
-      setNewOption((o) => ({ ...o, saving: false }));
     }
   }
 
   async function handleRemoveOption(): Promise<void> {
     if (!removeOptionId) return;
     try {
-      await utilitiesApi.removeOption(utility!.id, removeOptionId);
+      await removeOption.mutateAsync({ utilityId: utility!.id, optionId: removeOptionId });
       setRemoveOptionId(null);
       toast({ type: 'success', message: 'Option removed' });
-      await fetchUtility();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to remove option' });
     }
   }
 
   async function handleSaveCalendar(): Promise<void> {
-    setCalendarForm((c) => ({ ...c, saving: true }));
     try {
       if (effectiveCalendarEnabled) {
         const provider = (calendarForm.provider || utility!.calendar.provider) as CalendarProvider | null;
@@ -178,30 +158,23 @@ export function UtilityDetailPage(): ReactElement {
           return;
         }
 
-        const updated = await utilitiesApi.update(utility!.id, {
-          calendarEnabled: true,
-          calendarProvider: provider,
-          calendarAddress: address,
-          calendarSyncMode: syncMode,
+        await updateCalendar.mutateAsync({
+          id: utility!.id,
+          payload: { calendarEnabled: true, calendarProvider: provider, calendarAddress: address, calendarSyncMode: syncMode },
         });
-        setUtility(updated);
       } else {
-        const updated = await utilitiesApi.update(utility!.id, { calendarEnabled: false });
-        setUtility(updated);
+        await updateCalendar.mutateAsync({ id: utility!.id, payload: { calendarEnabled: false } });
       }
       toast({ type: 'success', message: 'Calendar integration saved' });
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to save calendar settings' });
-    } finally {
-      setCalendarForm((c) => ({ ...c, saving: false }));
     }
   }
 
   async function handleToggleStatus(): Promise<void> {
     const nextStatus = utility!.status === 'active' ? 'inactive' : 'active';
     try {
-      const updated = await utilitiesApi.update(utility!.id, { status: nextStatus });
-      setUtility(updated);
+      await updateStatus.mutateAsync({ id: utility!.id, payload: { status: nextStatus } });
       toast({ type: 'success', message: `Utility marked as ${nextStatus}` });
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to update status' });
@@ -210,7 +183,7 @@ export function UtilityDetailPage(): ReactElement {
 
   async function handleDeleteUtility(): Promise<void> {
     try {
-      await utilitiesApi.remove(utility!.id);
+      await removeUtility.mutateAsync(utility!.id);
       deleteModal.close();
       toast({ type: 'success', message: 'Utility deleted' });
       void navigate('/utilities');
@@ -268,7 +241,7 @@ export function UtilityDetailPage(): ReactElement {
                 onChange={(e) => setDescription((d) => ({ ...d, value: e.target.value }))}
               />
               <div>
-                <Button leftIcon={<Save size={14} />} onClick={() => void handleSaveDescription()} size="sm" variant="secondary" loading={description.saving}>
+                <Button leftIcon={<Save size={14} />} onClick={() => void handleSaveDescription()} size="sm" variant="secondary" loading={updateDescription.isPending}>
                   Save Description
                 </Button>
               </div>
@@ -326,7 +299,7 @@ export function UtilityDetailPage(): ReactElement {
                 }
               }}
             />
-            <Button leftIcon={<Plus size={14} />} onClick={() => void handleAddOption()} disabled={!newOption.name.trim()} loading={newOption.saving}>
+            <Button leftIcon={<Plus size={14} />} onClick={() => void handleAddOption()} disabled={!newOption.name.trim()} loading={addOption.isPending}>
               Add Option
             </Button>
           </div>
@@ -364,7 +337,7 @@ export function UtilityDetailPage(): ReactElement {
                   ? 'This utility is active and can be requested by staff.'
                   : 'This utility is inactive and hidden from requesters.'}
               </p>
-              <Button variant="secondary" size="sm" onClick={() => void handleToggleStatus()}>
+              <Button variant="secondary" size="sm" loading={updateStatus.isPending} onClick={() => void handleToggleStatus()}>
                 Mark as {utility.status === 'active' ? 'Inactive' : 'Active'}
               </Button>
             </div>
@@ -411,7 +384,7 @@ export function UtilityDetailPage(): ReactElement {
               )}
 
               <div>
-                <Button leftIcon={<Save size={14} />} onClick={() => void handleSaveCalendar()} size="sm" loading={calendarForm.saving}>
+                <Button leftIcon={<Save size={14} />} onClick={() => void handleSaveCalendar()} size="sm" loading={updateCalendar.isPending}>
                   Save Calendar Settings
                 </Button>
               </div>
@@ -438,6 +411,7 @@ export function UtilityDetailPage(): ReactElement {
         isOpen={!!removeOptionId}
         onClose={() => setRemoveOptionId(null)}
         onConfirm={() => void handleRemoveOption()}
+        loading={removeOption.isPending}
         title="Remove Option"
         description="Are you sure you want to remove this option from the utility?"
         confirmLabel="Remove"
@@ -449,6 +423,7 @@ export function UtilityDetailPage(): ReactElement {
         isOpen={deleteModal.isOpen}
         onClose={deleteModal.close}
         onConfirm={() => void handleDeleteUtility()}
+        loading={removeUtility.isPending}
         title="Delete Utility"
         description={`Are you sure you want to delete "${utility.name}"? This action cannot be undone.`}
         confirmLabel="Delete"

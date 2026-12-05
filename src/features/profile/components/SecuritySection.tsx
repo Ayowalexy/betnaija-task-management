@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm, useWatch } from 'react-hook-form';
@@ -10,7 +10,7 @@ import { Badge, Button, Input } from '@/components/ui/index';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useAuthStore } from '@/store/authStore';
 import { useToast } from '@/hooks/useToast';
-import { profileApi } from '@/api/profile';
+import { useChangePassword, useProfileSessions, useRevokeOtherSessions, useRevokeSession } from '@/queries/profile';
 import type { ProfileSession } from '@/api/profile';
 import { usePasswordStrength } from '../../auth/hooks/usePasswordStrength';
 import { changePasswordSchema } from '../schemas';
@@ -49,49 +49,31 @@ function SessionsPanel(): ReactElement {
   const { toast } = useToast();
   const navigate = useNavigate();
   const logout = useAuthStore((s) => s.logout);
-  const [sessions, setSessions] = useState<ProfileSession[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const sessionsQuery = useProfileSessions();
+  const sessions = sessionsQuery.data ?? null;
+  const error = sessionsQuery.isError && !sessions ? sessionsQuery.error.message : null;
+  const revokeSession = useRevokeSession();
+  const revokeOthers = useRevokeOtherSessions();
+  const busyId = revokeSession.isPending ? revokeSession.variables : null;
+  const revokingAll = revokeOthers.isPending;
   const [confirmAll, setConfirmAll] = useState(false);
-  const [revokingAll, setRevokingAll] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      setSessions(await profileApi.sessions());
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load your sessions.');
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   async function signOutSession(s: ProfileSession) {
-    setBusyId(s.id);
     try {
-      await profileApi.revokeSession(s.id);
+      await revokeSession.mutateAsync(s.id);
       toast({ type: 'success', message: `Signed out of ${sessionTitle(s)}.` });
-      await load();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Could not sign that device out.' });
-    } finally {
-      setBusyId(null);
     }
   }
 
   async function signOutOthers() {
-    setRevokingAll(true);
     try {
-      const { revoked } = await profileApi.revokeOtherSessions();
+      const { revoked } = await revokeOthers.mutateAsync();
       toast({ type: 'success', message: revoked ? `Signed out of ${revoked} other ${revoked === 1 ? 'device' : 'devices'}.` : 'No other devices were signed in.' });
       setConfirmAll(false);
-      await load();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Could not sign out other devices.' });
-    } finally {
-      setRevokingAll(false);
     }
   }
 
@@ -117,7 +99,7 @@ function SessionsPanel(): ReactElement {
       {error ? (
         <div className="flex flex-wrap items-center gap-3 text-sm text-text-secondary">
           <span className="flex-1">{error}</span>
-          <Button variant="outline" size="sm" onClick={() => void load()}>Try again</Button>
+          <Button variant="outline" size="sm" onClick={() => void sessionsQuery.refetch()}>Try again</Button>
         </div>
       ) : !sessions ? (
         <p className="text-sm text-text-tertiary">Loading your sessions…</p>
@@ -184,6 +166,7 @@ function SessionsPanel(): ReactElement {
 
 export function SecuritySection(): ReactElement {
   const { toast } = useToast();
+  const changePassword = useChangePassword();
   const [show, setShow] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const {
@@ -201,7 +184,7 @@ export function SecuritySection(): ReactElement {
   async function onSave(data: ChangePasswordFormData) {
     setServerError(null);
     try {
-      const res = await profileApi.changePassword(data.currentPassword, data.newPassword);
+      const res = await changePassword.mutateAsync({ currentPassword: data.currentPassword, newPassword: data.newPassword });
       reset({ currentPassword: '', newPassword: '', confirmPassword: '' });
       toast({ type: 'success', message: res.message || 'Password updated.' });
     } catch (err) {

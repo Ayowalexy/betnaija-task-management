@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
@@ -9,10 +9,9 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useToast } from '@/hooks/useToast';
 import { useAuthStore } from '@/store/authStore';
-import { reportsApi } from '@/api/reports';
 import type { SavedReport } from '@/api/reports';
-import { departmentsApi } from '@/api/departments';
-import type { Department } from '@/types/index';
+import { useCreateReport, useRemoveReport, useReports } from '@/queries/reports';
+import { useDepartments } from '@/queries/departments';
 import { SECTION_META } from '../../constants';
 import { periodLabel } from '../../reportLabels';
 import { ReportBuilderModal } from './ReportBuilderModal';
@@ -22,29 +21,17 @@ export function ReportsPage(): ReactElement {
   const navigate = useNavigate();
   const { toast } = useToast();
   const currentUser = useAuthStore((s) => s.currentUser);
-  const [reports, setReports] = useState<SavedReport[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [departments, setDepartments] = useState<Department[]>([]);
+  const reportsQuery = useReports();
+  const reports = useMemo(() => reportsQuery.data ?? [], [reportsQuery.data]);
+  const loading = reportsQuery.isPending;
+  const departments = useDepartments({ limit: 200 }).data?.data ?? [];
+  const duplicateReport = useCreateReport();
+  const removeReport = useRemoveReport();
   const [search, setSearch] = useState('');
   const [builder, setBuilder] = useState<{ open: boolean; report: SavedReport | null }>({ open: false, report: null });
   const [shareTarget, setShareTarget] = useState<SavedReport | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SavedReport | null>(null);
-  const [deleting, setDeleting] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      setReports(await reportsApi.list());
-    } catch (err) {
-      toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to load reports.' });
-    } finally {
-      setLoading(false);
-    }
-  }, [toast]);
-
-  useEffect(() => {
-    void load();
-    departmentsApi.list({ limit: 200 }).then((r) => setDepartments(r.data)).catch(() => {});
-  }, [load]);
+  const deleting = removeReport.isPending;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -56,9 +43,8 @@ export function ReportsPage(): ReactElement {
 
   async function handleDuplicate(r: SavedReport) {
     try {
-      const copy = await reportsApi.create({ name: `${r.name} (copy)`.slice(0, 200), description: r.description, config: r.config });
+      await duplicateReport.mutateAsync({ name: `${r.name} (copy)`.slice(0, 200), description: r.description, config: r.config });
       toast({ type: 'success', message: 'Report duplicated.' });
-      setReports((prev) => [copy, ...prev]);
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to duplicate.' });
     }
@@ -66,16 +52,12 @@ export function ReportsPage(): ReactElement {
 
   async function handleDelete() {
     if (!deleteTarget) return;
-    setDeleting(true);
     try {
-      await reportsApi.remove(deleteTarget.id);
+      await removeReport.mutateAsync(deleteTarget.id);
       toast({ type: 'success', message: 'Report deleted. Its share links no longer work.' });
-      setReports((prev) => prev.filter((r) => r.id !== deleteTarget.id));
       setDeleteTarget(null);
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to delete.' });
-    } finally {
-      setDeleting(false);
     }
   }
 
@@ -91,6 +73,12 @@ export function ReportsPage(): ReactElement {
 
       {loading ? (
         <EmptyState title="Loading reports…" />
+      ) : reportsQuery.isError && !reportsQuery.data ? (
+        <EmptyState
+          title="Couldn't load reports"
+          description={reportsQuery.error.message}
+          action={<Button variant="outline" size="sm" onClick={() => void reportsQuery.refetch()}>Try again</Button>}
+        />
       ) : !filtered.length ? (
         <EmptyState
           title={reports.length ? 'No reports match your search' : 'No reports yet'}
@@ -150,11 +138,10 @@ export function ReportsPage(): ReactElement {
         departments={departments}
         onClose={() => setBuilder({ open: false, report: null })}
         onSaved={(saved) => {
-          if (builder.report) setReports((prev) => prev.map((r) => (r.id === saved.id ? saved : r)));
-          else navigate(`/reports/${saved.id}`);
+          if (!builder.report) navigate(`/reports/${saved.id}`);
         }}
       />
-      <ShareReportModal report={shareTarget} onClose={() => setShareTarget(null)} onChanged={load} />
+      <ShareReportModal report={shareTarget} onClose={() => setShareTarget(null)} />
       <ConfirmDialog
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}

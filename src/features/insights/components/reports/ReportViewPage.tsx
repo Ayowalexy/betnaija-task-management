@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, FileSpreadsheet, Pencil, Printer, Share2 } from 'lucide-react';
@@ -7,13 +7,12 @@ import { Button } from '@/components/ui/index';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { useAuthStore } from '@/store/authStore';
 import { useToast } from '@/hooks/useToast';
-import { reportsApi } from '@/api/reports';
-import type { SavedReport } from '@/api/reports';
-import { departmentsApi } from '@/api/departments';
-import type { Department } from '@/types/index';
+import { useReport } from '@/queries/reports';
+import { useDepartments } from '@/queries/departments';
+import { useInsights } from '@/queries/insights';
 import { DEFAULT_FILTERS } from '../../constants';
 import { exportInsightsWorkbook } from '../../exportWorkbook';
-import { useInsights } from '../../hooks/useInsights';
+import { isQueryable } from '../../filterParams';
 import { InsightsView } from '../InsightsView';
 import { InsightsSkeleton } from '../InsightsSkeleton';
 import { ReportBuilderModal } from './ReportBuilderModal';
@@ -25,27 +24,20 @@ export function ReportViewPage(): ReactElement {
   const navigate = useNavigate();
   const { toast } = useToast();
   const currentUser = useAuthStore((s) => s.currentUser);
-  const [report, setReport] = useState<SavedReport | null>(null);
-  const [notFound, setNotFound] = useState(false);
-  const [departments, setDepartments] = useState<Department[]>([]);
+  const reportQuery = useReport(id || undefined);
+  const report = reportQuery.data ?? null;
+  const notFound = reportQuery.isError && !report;
+  const departments = useDepartments({ limit: 200 }).data?.data ?? [];
   const [editOpen, setEditOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      setReport(await reportsApi.get(id));
-    } catch {
-      setNotFound(true);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    void load();
-    departmentsApi.list({ limit: 200 }).then((r) => setDepartments(r.data)).catch(() => {});
-  }, [load]);
-
-  const { data, loading, error, reload } = useInsights(report?.config ?? DEFAULT_FILTERS);
+  const config = report?.config ?? DEFAULT_FILTERS;
+  const insightsQuery = useInsights(config, { enabled: !!report && isQueryable(config) });
+  const data = insightsQuery.data ?? null;
+  const loading = insightsQuery.isFetching;
+  const error = insightsQuery.isError ? insightsQuery.error.message : null;
+  const reload = () => void insightsQuery.refetch();
   const canEdit = !!report && report.ownerId === currentUser?.id;
   const deptNames = (report?.config.departmentIds ?? [])
     .map((d) => departments.find((x) => x.id === d)?.name)
@@ -105,7 +97,7 @@ export function ReportViewPage(): ReactElement {
         </div>
       )}
 
-      <ReportBuilderModal isOpen={editOpen} report={report} departments={departments} onClose={() => setEditOpen(false)} onSaved={setReport} />
+      <ReportBuilderModal isOpen={editOpen} report={report} departments={departments} onClose={() => setEditOpen(false)} />
       <ShareReportModal report={shareOpen ? report : null} onClose={() => setShareOpen(false)} />
     </PageWrapper>
   );

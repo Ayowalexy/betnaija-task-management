@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ReactElement } from 'react';
 import { format } from 'date-fns';
 import { CalendarCheck2, CalendarOff, PackageCheck, PackageX, Wrench } from 'lucide-react';
@@ -8,8 +8,8 @@ import { useToast } from '@/hooks/useToast';
 import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Button, Badge, Input } from '@/components/ui/index';
 import { EmptyState } from '@/components/shared/EmptyState';
-import { utilitiesApi } from '@/api/utilities';
-import type { Utility, UtilityOption } from '@/types/index';
+import { useUpdateOptionAvailability, useUtilities } from '@/queries/utilities';
+import type { UtilityOption } from '@/types/index';
 
 function formatUntil(value: string): string {
   return format(new Date(value), "d MMM yyyy 'at' HH:mm");
@@ -25,36 +25,32 @@ function localNow(): string {
 interface OptionRowProps {
   utilityId: string;
   option: UtilityOption;
-  onChange: (updated: UtilityOption) => void;
 }
 
-function OptionRow({ utilityId, option, onChange }: OptionRowProps): ReactElement {
+function OptionRow({ utilityId, option }: OptionRowProps): ReactElement {
   const { toast } = useToast();
   const [editing, setEditing] = useState(false);
   const [reason, setReason] = useState('');
   const [until, setUntil] = useState('');
-  const [saving, setSaving] = useState(false);
+  const updateAvailability = useUpdateOptionAvailability();
+  const saving = updateAvailability.isPending;
   const untilInPast = !!until && new Date(until).getTime() <= Date.now();
 
   async function setAvailability(isAvailable: boolean): Promise<void> {
-    setSaving(true);
     try {
-      const updated = await utilitiesApi.updateOptionAvailability(
+      await updateAvailability.mutateAsync({
         utilityId,
-        option.id,
-        isAvailable
+        optionId: option.id,
+        payload: isAvailable
           ? { isAvailable: true }
           : { isAvailable: false, reason: reason.trim() || undefined, unavailableUntil: until ? new Date(until).toISOString() : undefined },
-      );
-      onChange(updated);
+      });
       setEditing(false);
       setReason('');
       setUntil('');
       toast({ type: 'success', message: isAvailable ? `${option.name} is available again.` : `${option.name} marked unavailable.` });
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to update availability.' });
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -117,34 +113,10 @@ function OptionRow({ utilityId, option, onChange }: OptionRowProps): ReactElemen
 }
 
 export function DepartmentUtilitiesPage(): ReactElement {
-  const { toast } = useToast();
   const currentUser = useAuthStore((s) => s.currentUser);
   const departmentId = currentUser?.departmentId ?? '';
-  const [utilities, setUtilities] = useState<Utility[] | null>(null);
-
-  const load = useCallback(async () => {
-    if (!departmentId) {
-      setUtilities([]);
-      return;
-    }
-    try {
-      const res = await utilitiesApi.list({ departmentId });
-      setUtilities(res.data);
-    } catch (err) {
-      setUtilities([]);
-      toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to load utilities' });
-    }
-  }, [departmentId, toast]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  function handleOptionChange(utilityId: string, updated: UtilityOption): void {
-    setUtilities((prev) =>
-      prev?.map((u) => (u.id === utilityId ? { ...u, options: u.options.map((o) => (o.id === updated.id ? { ...o, ...updated } : o)) } : u)) ?? prev,
-    );
-  }
+  const utilitiesQuery = useUtilities({ departmentId }, { enabled: !!departmentId });
+  const utilities = departmentId ? (utilitiesQuery.data?.data ?? null) : [];
 
   const optionCount = utilities?.reduce((n, u) => n + u.options.length, 0) ?? 0;
   const unavailableCount = utilities?.reduce((n, u) => n + u.options.filter((o) => !o.isAvailable).length, 0) ?? 0;
@@ -158,7 +130,13 @@ export function DepartmentUtilitiesPage(): ReactElement {
           : 'Manage the availability of the utilities your department approves'
       }
     >
-      {!utilities ? (
+      {utilitiesQuery.isError && !utilities ? (
+        <EmptyState
+          title="Couldn't load utilities"
+          description={utilitiesQuery.error.message}
+          action={<Button variant="outline" size="sm" onClick={() => void utilitiesQuery.refetch()}>Try again</Button>}
+        />
+      ) : !utilities ? (
         <EmptyState title="Loading utilities…" description="Please wait." />
       ) : utilities.length === 0 ? (
         <EmptyState
@@ -191,7 +169,7 @@ export function DepartmentUtilitiesPage(): ReactElement {
                 ) : (
                   <ul className="divide-y divide-border-subtle">
                     {utility.options.map((option) => (
-                      <OptionRow key={option.id} utilityId={utility.id} option={option} onChange={(updated) => handleOptionChange(utility.id, updated)} />
+                      <OptionRow key={option.id} utilityId={utility.id} option={option} />
                     ))}
                   </ul>
                 )}

@@ -1,50 +1,42 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { ReactElement } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, FileBarChart2, Inbox, Link2, Ticket, Wrench } from 'lucide-react';
 import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Tabs } from '@/components/ui/index';
 import { useAuthStore } from '@/store/authStore';
-import { profileApi } from '@/api/profile';
+import { useProfile, useProfileStats } from '@/queries/profile';
 import type { ProfileStats } from '@/api/profile';
-import type { User } from '@/types/index';
 import { ProfileHeader } from './ProfileHeader';
 import type { ProfileStat } from './ProfileHeader';
 import { PersonalInfoSection } from './PersonalInfoSection';
 import { SecuritySection } from './SecuritySection';
 import { NotificationsSection } from './NotificationsSection';
 
+const NO_STATS: ProfileStats = {};
+
 export function ProfilePage(): ReactElement {
   const currentUser = useAuthStore((s) => s.currentUser);
   const updateCurrentUser = useAuthStore((s) => s.updateCurrentUser);
-  const [profile, setProfile] = useState<User | null>(null);
-  const [counts, setCounts] = useState<ProfileStats | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  const { data: profile } = useProfile();
+  const statsQuery = useProfileStats();
+  // On error the tiles show 0 rather than a spinner forever.
+  const counts = statsQuery.data ?? (statsQuery.isError ? NO_STATS : null);
 
-  // GET /profile carries fields /auth/me doesn't (phone number); refresh the store from it too.
+  // GET /profile carries fields /auth/me doesn't (phone number); keep the signed-in user in step.
+  // If it fails, the page falls back to the signed-in user's details.
   useEffect(() => {
-    let cancelled = false;
-    profileApi
-      .get()
-      .then((p) => {
-        if (cancelled) return;
-        setProfile(p);
-        updateCurrentUser({
-          name: p.name,
-          avatarInitials: p.avatarInitials,
-          avatarColor: p.avatarColor,
-          departmentName: p.departmentName,
-          phoneNumber: p.phoneNumber ?? null,
-          notificationPrefs: p.notificationPrefs,
-        });
-      })
-      .catch(() => { /* fall back to the signed-in user's details */ });
-    profileApi
-      .stats()
-      .then((s) => { if (!cancelled) setCounts(s); })
-      .catch(() => { if (!cancelled) setCounts({}); });
-    return () => { cancelled = true; };
-  }, [updateCurrentUser]);
+    if (!profile) return;
+    updateCurrentUser({
+      name: profile.name,
+      avatarInitials: profile.avatarInitials,
+      avatarColor: profile.avatarColor,
+      departmentName: profile.departmentName,
+      phoneNumber: profile.phoneNumber ?? null,
+      notificationPrefs: profile.notificationPrefs,
+    });
+  }, [profile, updateCurrentUser]);
 
   const user = currentUser;
   const isAnalyst = user?.role === 'analyst';

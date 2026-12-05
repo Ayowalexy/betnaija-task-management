@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FileSpreadsheet, Printer, Save, RefreshCw } from 'lucide-react';
@@ -7,13 +7,12 @@ import { Button } from '@/components/ui/index';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { useAuthStore } from '@/store/authStore';
 import { useToast } from '@/hooks/useToast';
-import { departmentsApi } from '@/api/departments';
 import type { InsightFilters } from '@/api/insights';
-import type { Department } from '@/types/index';
+import { useDepartments } from '@/queries/departments';
+import { useInsights } from '@/queries/insights';
 import { insightsViewFor } from '../views';
 import { filtersFromSearch, filtersToSearch, isQueryable } from '../filterParams';
 import { exportInsightsWorkbook } from '../exportWorkbook';
-import { useInsights } from '../hooks/useInsights';
 import { InsightFiltersBar } from './InsightFiltersBar';
 import { InsightsView } from './InsightsView';
 import { InsightsSkeleton } from './InsightsSkeleton';
@@ -46,15 +45,16 @@ export function InsightsDashboard(): ReactElement {
     } satisfies InsightFilters;
   }, [searchParams, view]);
 
-  const { data, loading, error, reload } = useInsights(filters);
-  const [departments, setDepartments] = useState<Department[]>([]);
+  // A new filter set cancels the request for the one it replaces; the last result stays on
+  // screen (dimmed) until the new one arrives.
+  const insightsQuery = useInsights(filters, { enabled: isQueryable(filters) });
+  const data = insightsQuery.data ?? null;
+  const loading = insightsQuery.isFetching;
+  const error = insightsQuery.isError ? insightsQuery.error.message : null;
+  const reload = () => void insightsQuery.refetch();
+  const departments = useDepartments({ limit: 200 }, { enabled: !isDeptHead }).data?.data ?? [];
   const [saveOpen, setSaveOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
-
-  useEffect(() => {
-    if (isDeptHead) return;
-    departmentsApi.list({ limit: 200 }).then((r) => setDepartments(r.data)).catch(() => {});
-  }, [isDeptHead]);
 
   const setFilters = (next: InsightFilters) => setSearchParams(filtersToSearch(next), { replace: true });
 

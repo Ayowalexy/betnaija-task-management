@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
@@ -13,11 +13,12 @@ import { useAuthStore } from '@/store/authStore';
 import { useToast } from '@/hooks/useToast';
 import { useModal } from '@/hooks/useModal';
 import { useDebounce } from '@/hooks/useDebounce';
-import { usersApi } from '@/api/users';
-import { departmentsApi } from '@/api/departments';
-import { ticketsApi } from '@/api/tickets';
+import { cn } from '@/lib/cn';
+import { useDisableUser, useEnableUser, useRemoveUser, useResetUserPassword, useUsers } from '@/queries/users';
+import { useDepartments } from '@/queries/departments';
+import { useTickets } from '@/queries/tickets';
 import { formatRole, ROLE_LABELS } from '@/lib/roles';
-import type { Department, Ticket, User, UserRole } from '@/types/index';
+import type { User, UserRole } from '@/types/index';
 import { RemoveUserDialog } from './RemoveUserDialog';
 import { EditUserAccessModal } from './EditUserAccessModal';
 import { UserStatusBadge } from './UserStatusBadge';
@@ -42,19 +43,15 @@ interface UserDetailModalProps {
 
 function UserDetailModal({ user, departmentName, onClose, onToggleAccess, onRemove }: UserDetailModalProps): ReactElement | null {
   const navigate = useNavigate();
-  const [tickets, setTickets] = useState<{ rows: Ticket[]; total: number } | null>(null);
   const userId = user?.id;
-
-  useEffect(() => {
-    if (!userId) return;
-    setTickets(null);
-    let cancelled = false;
-    ticketsApi
-      .list({ requestorId: userId, limit: 5, sortBy: 'createdAt', sortOrder: 'desc' })
-      .then((res) => { if (!cancelled) setTickets({ rows: res.data, total: res.total }); })
-      .catch(() => { if (!cancelled) setTickets({ rows: [], total: 0 }); });
-    return () => { cancelled = true; };
-  }, [userId]);
+  const ticketsQuery = useTickets(
+    { requestorId: userId, limit: 5, sortBy: 'createdAt', sortOrder: 'desc' },
+    { enabled: !!userId },
+  );
+  // keepPreviousData would show the previous user's tickets while this user's load.
+  const tickets = ticketsQuery.isPlaceholderData || !ticketsQuery.data
+    ? (ticketsQuery.isError ? { rows: [], total: 0 } : null)
+    : { rows: ticketsQuery.data.data, total: ticketsQuery.data.total };
 
   if (!user) return null;
   const footer = onToggleAccess && onRemove ? (
@@ -161,52 +158,43 @@ export function UsersPage(): ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch]);
 
-  const [users, setUsers] = useState<User[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [departments, setDepartments] = useState<Department[]>([]);
   const [confirm, setConfirm] = useState<ConfirmTarget | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [detailUser, setDetailUser] = useState<User | null>(null);
-  const [accessUser, setAccessUser] = useState<User | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [accessId, setAccessId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      // Department heads are scoped to their own department by the API; no department filter needed.
-      const res = await usersApi.list({
-        search: q || undefined,
-        departmentId: isAdmin ? deptFilter || undefined : undefined,
-        role: roleFilter || undefined,
-        status: statusFilter || undefined,
-        page,
-        limit: PAGE_SIZE,
-      });
-      setUsers(res.data);
-      setTotal(res.total);
-    } catch (err) {
-      toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to load users' });
-    } finally {
-      setLoading(false);
-    }
-  }, [q, deptFilter, roleFilter, statusFilter, page, isAdmin, toast]);
+  // Department heads are scoped to their own department by the API; no department filter needed.
+  const usersQuery = useUsers({
+    search: q || undefined,
+    departmentId: isAdmin ? deptFilter || undefined : undefined,
+    role: roleFilter || undefined,
+    status: statusFilter || undefined,
+    page,
+    limit: PAGE_SIZE,
+  });
+  const users = usersQuery.data?.data ?? [];
+  const total = usersQuery.data?.total ?? 0;
+  const loading = usersQuery.isPending;
+  const departments = useDepartments({ limit: 100 }, { enabled: isAdmin }).data?.data ?? [];
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // The open modals follow the cached list, so they show fresh data after a change.
+  const detailUser = users.find((u) => u.id === detailId) ?? null;
+  const accessUser = users.find((u) => u.id === accessId) ?? null;
+  const setDetailUser = (u: User | null) => setDetailId(u?.id ?? null);
+  const setAccessUser = (u: User | null) => setAccessId(u?.id ?? null);
 
-  useEffect(() => {
-    if (!isAdmin) return;
-    departmentsApi.list().then((res) => setDepartments(res.data)).catch(() => {});
-  }, [isAdmin]);
+  const disableUser = useDisableUser();
+  const enableUser = useEnableUser();
+  const removeUser = useRemoveUser();
+  const resetPassword = useResetUserPassword();
+  const busy = disableUser.isPending || enableUser.isPending || removeUser.isPending || resetPassword.isPending;
 
   // A page past the end (e.g. after removing the last user on it) falls back to the last page.
   useEffect(() => {
-    if (!loading && page > 1 && users.length === 0 && total > 0) {
+    if (!loading && !usersQuery.isPlaceholderData && page > 1 && users.length === 0 && total > 0) {
       updateParams({ page: String(Math.ceil(total / PAGE_SIZE)) });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, page, users.length, total]);
+  }, [loading, usersQuery.isPlaceholderData, page, users.length, total]);
 
   function deptName(u: User): string {
     return u.departmentName ?? departments.find((d) => d.id === u.departmentId)?.name ?? (u.departmentId ? '—' : 'N/A');
@@ -232,27 +220,23 @@ export function UsersPage(): ReactElement {
   async function runConfirmed(): Promise<void> {
     if (!confirm) return;
     const { kind, user } = confirm;
-    setBusy(true);
     try {
       if (kind === 'access') {
         const disabling = user.status === 'active';
-        if (disabling) await usersApi.disable(user.id);
-        else await usersApi.enable(user.id);
+        if (disabling) await disableUser.mutateAsync(user.id);
+        else await enableUser.mutateAsync(user.id);
         toast({ type: 'success', message: `${user.name} ${disabling ? 'disabled — signed out everywhere' : 're-enabled'}` });
       } else if (kind === 'remove') {
-        await usersApi.remove(user.id);
+        await removeUser.mutateAsync(user.id);
         toast({ type: 'success', message: `${user.name} was removed` });
       } else {
-        const res = await usersApi.resetPassword(user.id);
+        const res = await resetPassword.mutateAsync(user.id);
         toast({ type: res.emailed === false ? 'warning' : 'success', message: res.message });
       }
       setConfirm(null);
       setDetailUser(null);
-      await load();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Something went wrong' });
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -341,18 +325,28 @@ export function UsersPage(): ReactElement {
         <Select options={statusOptions} value={statusFilter} onChange={(e) => updateParams({ status: e.target.value })} wrapperClassName="min-w-37.5 flex-[0_1_160px]" aria-label="Status" />
       </div>
 
-      <DataTable<User>
-        columns={columns}
-        data={users}
-        keyExtractor={(u) => u.id}
-        loading={loading}
-        serverPagination={{ page, pageSize: PAGE_SIZE, totalItems: total, onPageChange: (p) => updateParams({ page: String(p) }) }}
-        emptyState={
-          loading
-            ? <EmptyState title="Loading users…" description="Please wait." />
-            : <EmptyState title="No users found" description={filtered ? 'Try adjusting your search or filters.' : 'No users have been added yet.'} />
-        }
-      />
+      {usersQuery.isError && !usersQuery.data ? (
+        <EmptyState
+          title="Couldn't load users"
+          description={usersQuery.error.message}
+          action={<Button variant="outline" size="sm" onClick={() => void usersQuery.refetch()}>Try again</Button>}
+        />
+      ) : (
+        <div className={cn('transition-opacity', usersQuery.isFetching && !loading && 'opacity-60')}>
+          <DataTable<User>
+            columns={columns}
+            data={users}
+            keyExtractor={(u) => u.id}
+            loading={loading}
+            serverPagination={{ page, pageSize: PAGE_SIZE, totalItems: total, onPageChange: (p) => updateParams({ page: String(p) }) }}
+            emptyState={
+              loading
+                ? <EmptyState title="Loading users…" description="Please wait." />
+                : <EmptyState title="No users found" description={filtered ? 'Try adjusting your search or filters.' : 'No users have been added yet.'} />
+            }
+          />
+        </div>
+      )}
 
       <UserDetailModal
         user={detailUser}
@@ -364,8 +358,8 @@ export function UsersPage(): ReactElement {
 
       {isAdmin && (
         <>
-          <AddUserModal isOpen={addModal.isOpen} onClose={addModal.close} departments={departments} onSuccess={() => void load()} />
-          <EditUserAccessModal user={accessUser} departments={departments} onClose={() => setAccessUser(null)} onSaved={() => void load()} />
+          <AddUserModal isOpen={addModal.isOpen} onClose={addModal.close} departments={departments} />
+          <EditUserAccessModal user={accessUser} departments={departments} onClose={() => setAccessUser(null)} />
         </>
       )}
       <RemoveUserDialog
