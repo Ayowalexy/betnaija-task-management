@@ -25,10 +25,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
-    "noFallthroughCasesInSwitch": true,
-
-    /* Path alias */
-    "paths": { "@/*": ["./src/*"] }
+    "noFallthroughCasesInSwitch": true
   },
   "include": ["src"]
 }
