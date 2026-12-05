@@ -1,38 +1,43 @@
 import { useEffect } from 'react';
-import { create } from 'zustand';
+import { useQuery } from '@tanstack/react-query';
 import type { Notification } from '../types/index';
 import { notificationsApi } from '../api/notifications';
 import { useAuthStore } from '../store/authStore';
+import { queryClient } from '../lib/queryClient';
+import { qk } from '../queries/keys';
 
-interface NotificationState {
-  notifications: Notification[];
-  unreadCount: number;
-  refresh: () => Promise<void>;
-}
+type Summary = Awaited<ReturnType<typeof notificationsApi.list>>;
 
 /**
- * One shared notification feed for the whole app: a single fetch + a single SSE stream no
- * matter how many components (sidebar, topbar, …) read the unread count. Separate streams per
- * component would eat the browser's per-host connection limit and stall API requests.
+ * Live updates: one SSE stream for the whole app, however many components read the badge. An
+ * incoming notification is added to the cached summary and refreshes whatever it is about, so
+ * other people's changes to a ticket or booking appear without a reload.
  */
-const useNotificationStore = create<NotificationState>((set) => ({
-  notifications: [],
-  unreadCount: 0,
-  refresh: async () => {
-    try {
-      const res = await notificationsApi.list({ limit: 50 });
-      set({ notifications: res.data, unreadCount: res.unreadCount ?? res.data.filter((n) => !n.isRead).length });
-    } catch {
-      /* silent — the badge just keeps its last value */
-    }
-  },
-}));
-
 let subscribers = 0;
 let stream: EventSource | null = null;
 let retry: ReturnType<typeof setTimeout> | undefined;
-
 let connecting = false;
+
+function onNotification(notif: Notification): void {
+  queryClient.setQueryData<Summary>(qk.notifications.summary(), (prev) =>
+    prev
+      ? {
+          ...prev,
+          data: [notif, ...prev.data.filter((n) => n.id !== notif.id)].slice(0, 50),
+          total: prev.total + 1,
+          unreadCount: prev.unreadCount + (notif.isRead ? 0 : 1),
+        }
+      : prev,
+  );
+  void queryClient.invalidateQueries({ queryKey: qk.notifications.all, refetchType: 'active' });
+  if (notif.ticketId) {
+    void queryClient.invalidateQueries({ queryKey: qk.tickets.detail(notif.ticketId) });
+    void queryClient.invalidateQueries({ queryKey: qk.tickets.lists() });
+  }
+  if (notif.utilityRequestId) {
+    void queryClient.invalidateQueries({ queryKey: qk.utilityRequests.all });
+  }
+}
 
 async function connect(): Promise<void> {
   if (subscribers === 0 || stream || connecting) return;
@@ -47,17 +52,17 @@ async function connect(): Promise<void> {
   }
   stream = es;
   es.addEventListener('notification', (e) => {
-    const notif: Notification = JSON.parse((e as MessageEvent).data);
-    useNotificationStore.setState((s) => ({
-      notifications: [notif, ...s.notifications],
-      unreadCount: s.unreadCount + (notif.isRead ? 0 : 1),
-    }));
+    try {
+      onNotification(JSON.parse((e as MessageEvent).data) as Notification);
+    } catch {
+      /* ignore malformed events */
+    }
   });
   es.onerror = () => {
     es.close();
     if (stream === es) stream = null;
     clearTimeout(retry);
-    retry = setTimeout(() => void connect(), 5000); // reconnect after 5s (picks up a refreshed token)
+    retry = setTimeout(() => void connect(), 5000); // reconnect after 5s with a fresh token
   };
 }
 
@@ -67,33 +72,31 @@ function disconnect(): void {
   stream = null;
 }
 
-const onChanged = () => void useNotificationStore.getState().refresh();
-
+/** Latest notifications and the unread count for the sidebar and top bar. */
 export function useNotifications() {
-  // Analysts get no notifications (insights-only role) — don't poll or open a stream for them.
+  // Analysts get no notifications (insights-only role) — don't fetch or open a stream for them.
   const enabled = useAuthStore((s) => s.isAuthenticated && s.currentUser?.role !== 'analyst');
   const userId = useAuthStore((s) => s.currentUser?.id);
-  const notifications = useNotificationStore((s) => s.notifications);
-  const unreadCount = useNotificationStore((s) => s.unreadCount);
-  const refresh = useNotificationStore((s) => s.refresh);
+
+  const query = useQuery({
+    queryKey: qk.notifications.summary(),
+    queryFn: () => notificationsApi.list({ limit: 50 }),
+    enabled,
+  });
 
   useEffect(() => {
     if (!enabled) return;
     subscribers += 1;
-    if (subscribers === 1) {
-      void useNotificationStore.getState().refresh();
-      void connect();
-      window.addEventListener('flowdesk:notifications-changed', onChanged);
-    }
+    if (subscribers === 1) void connect();
     return () => {
       subscribers -= 1;
-      if (subscribers === 0) {
-        disconnect();
-        window.removeEventListener('flowdesk:notifications-changed', onChanged);
-        useNotificationStore.setState({ notifications: [], unreadCount: 0 });
-      }
+      if (subscribers === 0) disconnect();
     };
   }, [enabled, userId]);
 
-  return { notifications, unreadCount, refresh };
+  return {
+    notifications: query.data?.data ?? [],
+    unreadCount: enabled ? (query.data?.unreadCount ?? 0) : 0,
+    refresh: () => query.refetch(),
+  };
 }
