@@ -210,7 +210,8 @@ export function CreateDepartmentModal({ isOpen, onClose, onSuccess }: CreateDepa
       toast({ type: 'success', message: 'Department created successfully' });
       reset();
       resetWizard();
-      onSuccess ? onSuccess() : onClose();
+      if (onSuccess) onSuccess();
+      else onClose();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create department';
       toast({ type: 'error', message });
