@@ -97,6 +97,11 @@ export const ticketsApi = {
     return apiPatch<Ticket>(`/tickets/${id}/close`);
   },
 
+  /** Simple moves between open / in progress / pending (other statuses have their own action). */
+  changeStatus: async (id: string, status: 'open' | 'in_progress' | 'pending'): Promise<Ticket> => {
+    return apiPatch<Ticket>(`/tickets/${id}/status`, { status });
+  },
+
   reject: async (id: string, note: string): Promise<Ticket> => {
     return apiPatch<Ticket>(`/tickets/${id}/reject`, { note });
   },

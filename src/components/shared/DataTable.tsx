@@ -41,6 +41,15 @@ interface DataTableProps<T> {
   // pagination controls drive `onPageChange` instead of slicing `data` client-side. Sorting
   // still only applies within the current page's rows, since sort isn't sent to the server.
   serverPagination?: ServerPagination;
+  // When set, clicking a sortable header asks the server to re-sort (via `onSort`) instead of
+  // sorting the current page's rows locally; `key`/`dir` drive the header arrows.
+  serverSort?: ServerSort;
+}
+
+interface ServerSort {
+  key: string | null;
+  dir: 'asc' | 'desc' | null;
+  onSort: (key: string) => void;
 }
 
 type SortDir = 'asc' | 'desc' | null;
@@ -307,13 +316,14 @@ export function DataTable<T>({
   pageSize = 10,
   stickyHeader = false,
   serverPagination,
+  serverSort,
 }: DataTableProps<T>): ReactElement {
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<SortDir>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const sortedData = useMemo(() => {
-    if (!sortKey || !sortDir) return data;
+    if (serverSort || !sortKey || !sortDir) return data;
     const col = columns.find((c) => c.key === sortKey);
     if (!col) return data;
     return [...data].sort((a, b) => {
@@ -324,7 +334,7 @@ export function DataTable<T>({
       const cmp = aStr < bStr ? -1 : aStr > bStr ? 1 : 0;
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [data, sortKey, sortDir, columns]);
+  }, [data, sortKey, sortDir, columns, serverSort]);
 
   // Always called (rules of hooks) — only its result is used when serverPagination is absent.
   const clientPagination = usePagination(sortedData, pageSize);
@@ -392,9 +402,9 @@ export function DataTable<T>({
       <table className="w-full border-collapse text-sm font-sans text-text-primary" role="grid">
         <TableHeader
           columns={columns}
-          sortKey={sortKey}
-          sortDir={sortDir}
-          onSort={handleSort}
+          sortKey={serverSort ? serverSort.key : sortKey}
+          sortDir={serverSort ? serverSort.dir : sortDir}
+          onSort={serverSort ? serverSort.onSort : handleSort}
           checkboxSelection={checkboxSelection}
           allSelected={allSelected}
           onSelectAll={handleSelectAll}
