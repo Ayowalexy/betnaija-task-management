@@ -1,14 +1,13 @@
 import type { ReactElement } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Check, Lock, Save } from 'lucide-react';
+import { Check, Lock, Phone, Save } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { User } from '@/types/index';
 import { Button, Input } from '@/components/ui/index';
 import { useAuthStore } from '@/store/authStore';
-import { useUserStore } from '@/store/userStore';
-import { recordAudit } from '@/store/auditStore';
 import { useToast } from '@/hooks/useToast';
+import { profileApi } from '@/api/profile';
 import { formatRole } from '@/lib/roles';
 import { profileSchema } from '../schemas';
 import type { ProfileFormData } from '../schemas';
@@ -29,7 +28,6 @@ interface Props {
 export function PersonalInfoSection({ user, departmentName }: Props): ReactElement {
   const { toast } = useToast();
   const updateCurrentUser = useAuthStore((s) => s.updateCurrentUser);
-  const updateUser = useUserStore((s) => s.updateUser);
   const {
     register,
     handleSubmit,
@@ -39,18 +37,30 @@ export function PersonalInfoSection({ user, departmentName }: Props): ReactEleme
     formState: { errors, isDirty, isSubmitting },
   } = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
-    defaultValues: { name: user.name, email: user.email, avatarColor: user.avatarColor },
+    defaultValues: { name: user.name, email: user.email, avatarColor: user.avatarColor, phoneNumber: user.phoneNumber ?? '' },
   });
   const name = useWatch({ control, name: 'name' }) ?? '';
   const avatarColor = useWatch({ control, name: 'avatarColor' });
 
-  function onSave(data: ProfileFormData) {
-    const patch = { name: data.name.trim(), avatarInitials: initialsOf(data.name), avatarColor: data.avatarColor };
-    updateCurrentUser(patch);
-    updateUser(user.id, patch);
-    recordAudit({ action: 'update', entityType: 'profile', entityId: user.id, body: { name: patch.name, avatarColor: patch.avatarColor } });
-    reset(data);
-    toast({ type: 'success', message: 'Profile updated.' });
+  async function onSave(data: ProfileFormData) {
+    try {
+      const updated = await profileApi.update({
+        name: data.name.trim(),
+        avatarColor: data.avatarColor,
+        phoneNumber: data.phoneNumber.replace(/[\s-]/g, ''),
+      });
+      // Name and avatar appear across the app (top bar, comments, chat) — update the signed-in user.
+      updateCurrentUser({
+        name: updated.name,
+        avatarInitials: updated.avatarInitials,
+        avatarColor: updated.avatarColor,
+        phoneNumber: updated.phoneNumber ?? null,
+      });
+      reset({ ...data, name: updated.name, phoneNumber: updated.phoneNumber ?? '' });
+      toast({ type: 'success', message: 'Profile updated.' });
+    } catch (err) {
+      toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to update profile.' });
+    }
   }
 
   return (
@@ -120,6 +130,19 @@ export function PersonalInfoSection({ user, departmentName }: Props): ReactEleme
               {...register('email')}
             />
           </div>
+
+          <Input
+            label="Phone number"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="+234 801 234 5678"
+            leftIcon={<Phone size={14} aria-hidden="true" />}
+            hint="Used for SMS and WhatsApp alerts. Leave blank to remove it."
+            error={errors.phoneNumber?.message}
+            wrapperClassName="sm:max-w-[calc(50%-10px)]"
+            {...register('phoneNumber')}
+          />
 
           <dl className="grid gap-4 rounded-lg bg-bg-subtle p-4 sm:grid-cols-2">
             <div>

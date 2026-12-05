@@ -9,7 +9,10 @@ export interface SmtpConfig {
   port: number | null;
   encryption: SmtpEncryption | null;
   username: string | null;
+  /** Always null from GET: the saved password is write-only. */
   password: string | null;
+  /** True when a password is saved. */
+  passwordSet?: boolean;
   senderName: string | null;
   senderEmail: string | null;
 }
@@ -18,7 +21,11 @@ export interface OrgSettings {
   orgName: string;
   orgLogoUrl: string | null;
   paystackPublicKey: string | null;
+  /** Always null from GET: the saved secret key is write-only. */
   paystackSecretKey: string | null;
+  paystackSecretKeySet?: boolean;
+  /** Last four characters of the saved secret key, e.g. "…a1b2". */
+  paystackSecretKeyHint?: string | null;
   notifChannels: {
     email: boolean;
     teams: boolean;

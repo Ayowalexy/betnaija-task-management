@@ -66,6 +66,8 @@ export interface User {
   lastLogin: string | null; // ISO date
   isOnline: boolean;
   isFirstLogin: boolean;
+  /** Present on GET /profile and user lists. */
+  phoneNumber?: string | null;
   notificationPrefs: {
     email: boolean;
     teams: boolean;

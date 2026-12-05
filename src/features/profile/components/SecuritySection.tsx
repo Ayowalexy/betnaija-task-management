@@ -1,16 +1,17 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { format } from 'date-fns';
-import { Check, Eye, EyeOff, KeyRound, LogOut, Monitor, X } from 'lucide-react';
+import { format, formatDistanceToNow } from 'date-fns';
+import { Check, Eye, EyeOff, KeyRound, LogOut, Monitor, Smartphone, Tablet, X } from 'lucide-react';
 import { cn } from '@/lib/cn';
-import type { User } from '@/types/index';
 import { Badge, Button, Input } from '@/components/ui/index';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useAuthStore } from '@/store/authStore';
-import { recordAudit } from '@/store/auditStore';
 import { useToast } from '@/hooks/useToast';
+import { profileApi } from '@/api/profile';
+import type { ProfileSession } from '@/api/profile';
 import { usePasswordStrength } from '../../auth/hooks/usePasswordStrength';
 import { changePasswordSchema } from '../schemas';
 import type { ChangePasswordFormData } from '../schemas';
@@ -32,18 +33,159 @@ const STRENGTH = [
   { bars: 4, tone: 'bg-success', text: 'text-success-text' },
 ];
 
-function browserName(): string {
-  const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
-  const browser = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
-  const os = /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Linux/.test(ua) ? 'Linux' : '';
-  return os ? `${browser} on ${os}` : browser;
+function DeviceIcon({ type }: { type: ProfileSession['deviceType'] }): ReactElement {
+  if (type === 'mobile') return <Smartphone size={20} />;
+  if (type === 'tablet') return <Tablet size={20} />;
+  return <Monitor size={20} />;
 }
 
-export function SecuritySection({ user }: { user: User }): ReactElement {
+function sessionTitle(s: ProfileSession): string {
+  const browser = s.browser === 'Unknown browser' ? 'Unknown browser' : s.browser;
+  return s.os === 'Unknown OS' ? browser : `${browser} on ${s.os}`;
+}
+
+/** "Where you're signed in": live sessions from the API, with per-device and bulk sign-out. */
+function SessionsPanel(): ReactElement {
   const { toast } = useToast();
   const navigate = useNavigate();
   const logout = useAuthStore((s) => s.logout);
+  const [sessions, setSessions] = useState<ProfileSession[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [revokingAll, setRevokingAll] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setSessions(await profileApi.sessions());
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load your sessions.');
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function signOutSession(s: ProfileSession) {
+    setBusyId(s.id);
+    try {
+      await profileApi.revokeSession(s.id);
+      toast({ type: 'success', message: `Signed out of ${sessionTitle(s)}.` });
+      await load();
+    } catch (err) {
+      toast({ type: 'error', message: err instanceof Error ? err.message : 'Could not sign that device out.' });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function signOutOthers() {
+    setRevokingAll(true);
+    try {
+      const { revoked } = await profileApi.revokeOtherSessions();
+      toast({ type: 'success', message: revoked ? `Signed out of ${revoked} other ${revoked === 1 ? 'device' : 'devices'}.` : 'No other devices were signed in.' });
+      setConfirmAll(false);
+      await load();
+    } catch (err) {
+      toast({ type: 'error', message: err instanceof Error ? err.message : 'Could not sign out other devices.' });
+    } finally {
+      setRevokingAll(false);
+    }
+  }
+
+  async function signOutHere() {
+    await logout();
+    navigate('/login', { replace: true });
+  }
+
+  const others = sessions?.filter((s) => !s.isCurrent).length ?? 0;
+
+  return (
+    <SettingsSection
+      title="Where you're signed in"
+      description="If you don't recognise a device, sign it out and change your password."
+      footer={
+        others > 0 ? (
+          <Button variant="outline" size="sm" leftIcon={<LogOut size={14} />} onClick={() => setConfirmAll(true)}>
+            Sign out all other devices
+          </Button>
+        ) : undefined
+      }
+    >
+      {error ? (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-text-secondary">
+          <span className="flex-1">{error}</span>
+          <Button variant="outline" size="sm" onClick={() => void load()}>Try again</Button>
+        </div>
+      ) : !sessions ? (
+        <p className="text-sm text-text-tertiary">Loading your sessions…</p>
+      ) : sessions.length === 0 ? (
+        <p className="text-sm text-text-tertiary">No active sessions found.</p>
+      ) : (
+        <ul className="-my-2 divide-y divide-border-subtle">
+          {sessions.map((s) => (
+            <li key={s.id} className="flex flex-wrap items-center gap-4 py-3">
+              <span
+                className={cn(
+                  'flex size-11 shrink-0 items-center justify-center rounded-lg',
+                  s.isCurrent ? 'bg-primary-subtle text-primary' : 'bg-bg-subtle text-text-secondary',
+                )}
+                aria-hidden="true"
+              >
+                <DeviceIcon type={s.deviceType} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold text-text-primary">{sessionTitle(s)}</p>
+                  {s.isCurrent && <Badge variant="success" size="sm" dot>This device</Badge>}
+                </div>
+                <p className="mt-0.5 text-xs text-text-tertiary">
+                  Signed in {format(new Date(s.signedInAt), "d MMM yyyy 'at' HH:mm")}
+                  {s.ipAddress ? ` · ${s.ipAddress}` : ''}
+                  {!s.isCurrent && ` · Active ${formatDistanceToNow(new Date(s.lastActiveAt), { addSuffix: true })}`}
+                </p>
+              </div>
+              {s.isCurrent ? (
+                <Button variant="outline" size="sm" leftIcon={<LogOut size={14} />} onClick={() => void signOutHere()}>
+                  Sign out
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  leftIcon={<LogOut size={14} />}
+                  loading={busyId === s.id}
+                  disabled={!!busyId && busyId !== s.id}
+                  onClick={() => void signOutSession(s)}
+                >
+                  Sign out
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <ConfirmDialog
+        isOpen={confirmAll}
+        onClose={() => setConfirmAll(false)}
+        onConfirm={() => void signOutOthers()}
+        loading={revokingAll}
+        title="Sign out all other devices?"
+        description={`You'll stay signed in here. The other ${others === 1 ? 'device' : `${others} devices`} will need to sign in again.`}
+        confirmLabel="Sign out others"
+        danger
+      />
+    </SettingsSection>
+  );
+}
+
+export function SecuritySection(): ReactElement {
+  const { toast } = useToast();
   const [show, setShow] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -56,10 +198,18 @@ export function SecuritySection({ user }: { user: User }): ReactElement {
   // usePasswordStrength labels: ≤1 Weak, 2 Fair, 3 Strong, 4–5 Very strong → 1–4 bars
   const step = !newPw ? STRENGTH[0] : STRENGTH[Math.min(4, Math.max(1, score))];
 
-  function onSave() {
-    recordAudit({ action: 'password.update', entityType: 'profile', entityId: user.id });
-    reset({ currentPassword: '', newPassword: '', confirmPassword: '' });
-    toast({ type: 'success', message: 'Password updated.' });
+  async function onSave(data: ChangePasswordFormData) {
+    setServerError(null);
+    try {
+      const res = await profileApi.changePassword(data.currentPassword, data.newPassword);
+      reset({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      toast({ type: 'success', message: res.message || 'Password updated.' });
+    } catch (err) {
+      // Keycloak's reason (wrong current password, policy failures) comes through as the message.
+      const message = err instanceof Error ? err.message : 'Failed to change password.';
+      setServerError(message);
+      toast({ type: 'error', message });
+    }
   }
 
   const eye = (
@@ -96,6 +246,9 @@ export function SecuritySection({ user }: { user: User }): ReactElement {
               </div>
               <Input label="Confirm new password" type={show ? 'text' : 'password'} autoComplete="new-password" error={errors.confirmPassword?.message} {...register('confirmPassword')} />
             </div>
+            {serverError && (
+              <p role="alert" className="rounded-md bg-error-bg px-3 py-2 text-sm text-error">{serverError}</p>
+            )}
             <ul className="grid gap-2 rounded-lg bg-bg-subtle p-4 sm:grid-cols-2">
               {RULES.map((r) => {
                 const ok = r.test(newPw);
@@ -113,33 +266,7 @@ export function SecuritySection({ user }: { user: User }): ReactElement {
         </SettingsSection>
       </form>
 
-      <SettingsSection title="Where you're signed in" description="If you don't recognise a session, change your password and sign out.">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="flex size-11 items-center justify-center rounded-lg bg-primary-subtle text-primary" aria-hidden="true">
-            <Monitor size={20} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-semibold text-text-primary">{browserName()}</p>
-              <Badge variant="success" size="sm" dot>This device</Badge>
-            </div>
-            <p className="mt-0.5 text-xs text-text-tertiary">
-              Signed in {user.lastLogin ? format(new Date(user.lastLogin), "d MMM yyyy 'at' HH:mm") : 'recently'} · Lagos, NG
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            leftIcon={<LogOut size={14} />}
-            onClick={() => {
-              logout();
-              navigate('/login', { replace: true });
-            }}
-          >
-            Sign out
-          </Button>
-        </div>
-      </SettingsSection>
+      <SessionsPanel />
     </>
   );
 }
