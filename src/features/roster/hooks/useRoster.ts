@@ -17,7 +17,12 @@ interface UseRosterReturn {
   currentWeekShifts: ShiftBlock[];
 }
 
-export function useRoster(departmentId: string): UseRosterReturn {
+/**
+ * Mock roster for one week. Pass a departmentId for a department's roster (dept heads, root
+ * admins), or `{ userId }` for one person's shifts across departments (team members' My Shifts).
+ */
+export function useRoster(departmentId: string | null, opts: { userId?: string } = {}): UseRosterReturn {
+  const { userId } = opts;
   const shifts = useRosterStore((s) => s.shifts);
   const storeAdd = useRosterStore((s) => s.addShift);
   const storeDelete = useRosterStore((s) => s.deleteShift);
@@ -43,10 +48,11 @@ export function useRoster(departmentId: string): UseRosterReturn {
       const we = endOfWeek(date, { weekStartsOn: 1 });
       return shifts.filter((s) => {
         const d = parseISO(s.date);
-        return s.departmentId === departmentId && isWithinInterval(d, { start: ws, end: we });
+        const mine = userId ? s.userId === userId : s.departmentId === departmentId;
+        return mine && isWithinInterval(d, { start: ws, end: we });
       });
     },
-    [shifts, departmentId]
+    [shifts, departmentId, userId]
   );
 
   const currentWeekShifts = useMemo<ShiftBlock[]>(() => {

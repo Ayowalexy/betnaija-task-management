@@ -1,12 +1,13 @@
 import { cn } from '@/lib/cn';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Plus, Upload } from 'lucide-react';
 import { format, addDays, isToday } from 'date-fns';
 import type { Shift, User } from '../../../types/index';
 import { useToast } from '../../../hooks/useToast';
 import { recordAudit } from '../../../store/auditStore';
 import { ConfirmDialog } from '../../../components/shared/ConfirmDialog';
-import { getDeptById } from '../../../mocks/departments';
+import { DEPARTMENTS, getDeptById } from '../../../mocks/departments';
 import { RosterImportModal } from './RosterImportModal';
 import { useAuthStore } from '../../../store/authStore';
 import { PageWrapper } from '../../../components/layout/PageWrapper';
@@ -19,8 +20,21 @@ const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function RosterPage() {
   const currentUser = useAuthStore((s) => s.currentUser);
-  const departmentId = currentUser?.departmentId ?? 'tech';
-  const { weekStart, weekEnd, nextWeek, prevWeek, currentWeekShifts, addShift, deleteShift } = useRoster(departmentId);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const role = currentUser?.role;
+  const isAdmin = role === 'root_admin';
+  const canManage = isAdmin || role === 'dept_head';
+
+  // Root admins have no department of their own — they pick one (kept in the URL). Dept heads
+  // are fixed to theirs; team members see only their own shifts, read-only.
+  const departmentId = isAdmin
+    ? (searchParams.get('dept') ?? DEPARTMENTS[0]?.id ?? '')
+    : (currentUser?.departmentId ?? 'tech');
+  const { weekStart, weekEnd, nextWeek, prevWeek, currentWeekShifts, addShift, deleteShift } = useRoster(
+    canManage ? departmentId : null,
+    canManage ? {} : { userId: currentUser?.id },
+  );
+  const departmentName = canManage ? getDeptById(departmentId)?.name : undefined;
   const [addOpen, setAddOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<{ shift: Shift; user: User } | null>(null);
@@ -40,9 +54,9 @@ export function RosterPage() {
 
   return (
     <PageWrapper
-      title="Roster"
-      subtitle={weekLabel}
-      actions={
+      title={canManage ? 'Roster' : 'My Shifts'}
+      subtitle={[departmentName, weekLabel].filter(Boolean).join(' · ')}
+      actions={canManage ? (
         <div className="flex gap-2">
           <Button variant="outline" size="sm" leftIcon={<Upload size={14} />} onClick={() => setImportOpen(true)}>
             Import Excel
@@ -51,7 +65,7 @@ export function RosterPage() {
             Add Shift
           </Button>
         </div>
-      }
+      ) : undefined}
     >
       <div className="flex items-center gap-3 bg-card-bg border border-card-border rounded-lg py-3 px-4 mb-5">
         <button className="flex items-center gap-1 py-1 px-3 border border-border-default bg-bg-elevated rounded-md text-sm text-text-secondary cursor-pointer transition-all duration-100 ease-ui hover:border-primary hover:text-primary hover:bg-primary-subtle" onClick={prevWeek} type="button">
@@ -61,6 +75,16 @@ export function RosterPage() {
         <button className="flex items-center gap-1 py-1 px-3 border border-border-default bg-bg-elevated rounded-md text-sm text-text-secondary cursor-pointer transition-all duration-100 ease-ui hover:border-primary hover:text-primary hover:bg-primary-subtle" onClick={nextWeek} type="button">
           Next Week <ChevronRight size={14} />
         </button>
+        {isAdmin && (
+          <select
+            className="ml-auto h-8 rounded-md border border-border-default bg-bg-elevated px-2 text-sm text-text-primary outline-none"
+            value={departmentId}
+            onChange={(e) => setSearchParams((prev) => { const next = new URLSearchParams(prev); next.set('dept', e.target.value); return next; }, { replace: true })}
+            aria-label="Department"
+          >
+            {DEPARTMENTS.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+        )}
       </div>
 
       <div className="grid grid-cols-7 gap-2 min-h-75">
@@ -86,7 +110,7 @@ export function RosterPage() {
                   <p className="text-xs text-text-disabled text-center py-4 px-0">No shifts</p>
                 ) : (
                   dayShifts.map((sb) => (
-                    <ShiftBlock key={sb.shift.id} shift={sb.shift} user={sb.user} onDelete={() => setRemoveTarget(sb)} />
+                    <ShiftBlock key={sb.shift.id} shift={sb.shift} user={sb.user} onDelete={canManage ? () => setRemoveTarget(sb) : undefined} />
                   ))
                 )}
               </div>
@@ -95,6 +119,8 @@ export function RosterPage() {
         })}
       </div>
 
+      {canManage && (
+      <>
       <AddShiftModal
         isOpen={addOpen}
         onClose={() => setAddOpen(false)}
@@ -110,6 +136,8 @@ export function RosterPage() {
         onImported={() => {}}
         sampleWeekStart={addDays(weekStart, 7)}
       />
+      </>
+      )}
 
       <ConfirmDialog
         isOpen={!!removeTarget}
