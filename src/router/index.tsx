@@ -238,7 +238,7 @@ export const router = createBrowserRouter([
         path: '/roster',
         element: (
           <ErrorBoundary>
-            <RoleGuard allowed={['dept_head']}>
+            <RoleGuard allowed={['root_admin', 'dept_head', 'team_member']}>
               <RosterPage />
             </RoleGuard>
           </ErrorBoundary>
