@@ -1,4 +1,4 @@
-import { apiGet, apiPatch, apiDelete, getAccessToken } from '../lib/apiClient';
+import { apiGet, apiPatch, apiDelete, ensureAccessToken } from '../lib/apiClient';
 import type { Notification } from '../types/index';
 import type { PaginatedResponse } from './tickets';
 
@@ -26,9 +26,10 @@ export const notificationsApi = {
     await apiDelete(`/notifications/${id}`);
   },
 
-  createSSEConnection: (): EventSource => {
-    const token = getAccessToken();
-    const url = `${BASE_URL}/notifications/stream?access_token=${token}`;
-    return new EventSource(url);
+  /** Live stream; EventSource can't send headers, so a fresh access token goes in the query. */
+  createSSEConnection: async (): Promise<EventSource | null> => {
+    const token = await ensureAccessToken();
+    if (!token) return null;
+    return new EventSource(`${BASE_URL}/notifications/stream?access_token=${encodeURIComponent(token)}`);
   },
 };

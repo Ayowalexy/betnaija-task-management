@@ -3,30 +3,64 @@ import type { InternalAxiosRequestConfig, AxiosRequestConfig } from 'axios';
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
 
-export const TOKEN_KEYS = {
-  access: 'flowdesk:access_token',
-  refresh: 'flowdesk:refresh_token',
-  expiresAt: 'flowdesk:expires_at',
-} as const;
+// ── Access token: memory only ──────────────────────────────────────────────
+// The refresh token is an HttpOnly cookie set by the API (scripts can't read it); the short-lived
+// access token lives only in this module, so nothing sensitive is ever written to storage. A
+// reload gets a fresh access token from the cookie via refreshAccessToken().
+
+let accessToken: string | null = null;
+let accessExpiresAt = 0;
+
+// Tokens were kept in localStorage before — remove any left behind.
+try {
+  ['flowdesk:access_token', 'flowdesk:refresh_token', 'flowdesk:expires_at'].forEach((k) => localStorage.removeItem(k));
+} catch {
+  /* storage unavailable */
+}
 
 export function getAccessToken(): string | null {
-  return localStorage.getItem(TOKEN_KEYS.access);
+  return accessToken;
 }
 
-export function getRefreshToken(): string | null {
-  return localStorage.getItem(TOKEN_KEYS.refresh);
+export function setAccessToken(token: string, expiresIn: number): void {
+  accessToken = token;
+  accessExpiresAt = Date.now() + expiresIn * 1000;
 }
 
-export function storeTokens(accessToken: string, refreshToken: string, expiresIn: number): void {
-  localStorage.setItem(TOKEN_KEYS.access, accessToken);
-  localStorage.setItem(TOKEN_KEYS.refresh, refreshToken);
-  localStorage.setItem(TOKEN_KEYS.expiresAt, String(Date.now() + expiresIn * 1000));
+export function clearAccessToken(): void {
+  accessToken = null;
+  accessExpiresAt = 0;
 }
 
-export function clearTokens(): void {
-  localStorage.removeItem(TOKEN_KEYS.access);
-  localStorage.removeItem(TOKEN_KEYS.refresh);
-  localStorage.removeItem(TOKEN_KEYS.expiresAt);
+let refreshInFlight: Promise<string> | null = null;
+
+/**
+ * New access token from the refresh cookie. Concurrent callers share one request; rejects when
+ * there is no valid session (never signed in, signed out, expired or revoked).
+ */
+export function refreshAccessToken(): Promise<string> {
+  refreshInFlight ??= axios
+    .post(`${BASE_URL}/auth/refresh`, undefined, { withCredentials: true })
+    .then((res) => {
+      const t = unwrap<{ accessToken: string; expiresIn: number }>(res.data);
+      setAccessToken(t.accessToken, t.expiresIn);
+      return t.accessToken;
+    })
+    .catch((err) => {
+      clearAccessToken();
+      throw err;
+    })
+    .finally(() => {
+      refreshInFlight = null;
+    });
+  return refreshInFlight;
+}
+
+/** A usable access token, refreshed first if it expires within 30 seconds. */
+export async function ensureAccessToken(): Promise<string | null> {
+  if (accessToken && Date.now() < accessExpiresAt - 30_000) return accessToken;
+  if (!accessToken) return null; // signed out — don't try to refresh behind the user's back
+  return refreshAccessToken().catch(() => null);
 }
 
 // Unwrap the NestJS TransformInterceptor envelope.
@@ -53,11 +87,16 @@ export function unwrap<T>(resData: unknown): T {
 export const apiClient = axios.create({
   baseURL: BASE_URL,
   headers: { 'Content-Type': 'application/json' },
+  // Sends the refresh cookie to /auth/* (it is path-scoped, so other calls never carry it).
+  withCredentials: true,
 });
 
-// Attach Bearer token on each request
-apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  const token = getAccessToken();
+const isAuthEndpoint = (url: string) => /\/auth\/(login|refresh|logout)$/.test(url);
+
+// Attach a fresh Bearer token on each request (refreshing proactively just before expiry).
+apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
+  if (isAuthEndpoint(config.url ?? '')) return config;
+  const token = await ensureAccessToken();
   if (token) {
     config.headers = config.headers ?? {};
     config.headers['Authorization'] = `Bearer ${token}`;
@@ -67,7 +106,7 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 
 /** Ends the client session, telling the app why (the login page explains it). */
 function endSession(reason: 'disabled' | 'revoked' | 'expired'): void {
-  clearTokens();
+  clearAccessToken();
   window.dispatchEvent(new CustomEvent('flowdesk:session-expired', { detail: reason }));
 }
 
@@ -76,71 +115,32 @@ function reasonFor(err: unknown): 'disabled' | 'revoked' | 'expired' {
   return msg === 'ACCOUNT_DISABLED' ? 'disabled' : msg === 'SESSION_REVOKED' ? 'revoked' : 'expired';
 }
 
-let isRefreshing = false;
-let failedQueue: Array<{ resolve: (token: string) => void; reject: (err: unknown) => void }> = [];
-
-function processQueue(error: unknown, token: string | null = null) {
-  failedQueue.forEach((p) => {
-    if (error) p.reject(error);
-    else p.resolve(token!);
-  });
-  failedQueue = [];
-}
-
-// Auto-refresh on 401
+// On 401: a disabled account or a session signed out elsewhere ends the session; an expired
+// access token is refreshed once from the cookie and the request retried.
 apiClient.interceptors.response.use(
   (res) => res,
   async (err) => {
-    const originalRequest = err.config as InternalAxiosRequestConfig & { _retry?: boolean };
-
-    if (err.response?.status === 401 && !originalRequest._retry) {
-      // Don't intercept auth endpoints — they legitimately return 401
-      const url = originalRequest.url ?? '';
-      if (url.includes('/auth/login') || url.includes('/auth/refresh')) {
-        return Promise.reject(err);
-      }
-
-      const refreshToken = getRefreshToken();
-      if (!refreshToken) {
-        endSession(reasonFor(err));
-        return Promise.reject(err);
-      }
-      // A disabled account or a session signed out from another device can't be refreshed.
-      const reason = reasonFor(err);
-      if (reason !== 'expired') {
-        endSession(reason);
-        return Promise.reject(err);
-      }
-
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        }).then((token) => {
-          originalRequest.headers!['Authorization'] = `Bearer ${token}`;
-          return apiClient(originalRequest);
-        });
-      }
-
-      originalRequest._retry = true;
-      isRefreshing = true;
-
-      try {
-        const res = await axios.post(`${BASE_URL}/auth/refresh`, { refreshToken });
-        const tokens = unwrap<{ accessToken: string; refreshToken: string; expiresIn: number }>(res.data);
-        storeTokens(tokens.accessToken, tokens.refreshToken, tokens.expiresIn);
-        processQueue(null, tokens.accessToken);
-        originalRequest.headers!['Authorization'] = `Bearer ${tokens.accessToken}`;
-        return apiClient(originalRequest);
-      } catch (refreshErr) {
-        processQueue(refreshErr);
-        endSession('expired');
-        return Promise.reject(refreshErr);
-      } finally {
-        isRefreshing = false;
-      }
+    const originalRequest = err.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
+    if (!originalRequest || err.response?.status !== 401 || originalRequest._retry || isAuthEndpoint(originalRequest.url ?? '')) {
+      return Promise.reject(err);
     }
 
-    return Promise.reject(err);
+    const reason = reasonFor(err);
+    if (reason !== 'expired' || !accessToken) {
+      endSession(reason);
+      return Promise.reject(err);
+    }
+
+    originalRequest._retry = true;
+    try {
+      const token = await refreshAccessToken();
+      originalRequest.headers = originalRequest.headers ?? {};
+      originalRequest.headers['Authorization'] = `Bearer ${token}`;
+      return apiClient(originalRequest);
+    } catch (refreshErr) {
+      endSession(reasonFor(refreshErr) === 'revoked' ? 'revoked' : 'expired');
+      return Promise.reject(err);
+    }
   },
 );
 

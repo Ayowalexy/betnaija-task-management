@@ -1,17 +1,27 @@
-import { apiPost, apiGet, apiPatch, storeTokens, clearTokens, getRefreshToken } from '../lib/apiClient';
+import { apiPost, apiGet, apiPatch, setAccessToken, clearAccessToken, refreshAccessToken } from '../lib/apiClient';
 import type { User } from '../types/index';
 
+/** The refresh token never reaches the page — the API sets it as an HttpOnly cookie. */
 export interface LoginResponse {
   accessToken: string;
-  refreshToken: string;
   expiresIn: number;
 }
 
 export const authApi = {
   login: async (email: string, password: string): Promise<LoginResponse> => {
     const tokens = await apiPost<LoginResponse>('/auth/login', { email, password });
-    storeTokens(tokens.accessToken, tokens.refreshToken, tokens.expiresIn);
+    setAccessToken(tokens.accessToken, tokens.expiresIn);
     return tokens;
+  },
+
+  /** Restores a session after a reload from the refresh cookie; false if there is none. */
+  restoreSession: async (): Promise<boolean> => {
+    try {
+      await refreshAccessToken();
+      return true;
+    } catch {
+      return false;
+    }
   },
 
   me: async (): Promise<User> => {
@@ -19,11 +29,8 @@ export const authApi = {
   },
 
   logout: async (): Promise<void> => {
-    const refreshToken = getRefreshToken();
-    if (refreshToken) {
-      await apiPost('/auth/logout', { refreshToken }).catch(() => {});
-    }
-    clearTokens();
+    await apiPost('/auth/logout').catch(() => {});
+    clearAccessToken();
   },
 
   setPassword: async (newPassword: string): Promise<void> => {

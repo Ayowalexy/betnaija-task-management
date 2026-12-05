@@ -32,9 +32,19 @@ let subscribers = 0;
 let stream: EventSource | null = null;
 let retry: ReturnType<typeof setTimeout> | undefined;
 
-function connect(): void {
-  if (subscribers === 0 || stream) return;
-  const es = notificationsApi.createSSEConnection();
+let connecting = false;
+
+async function connect(): Promise<void> {
+  if (subscribers === 0 || stream || connecting) return;
+  connecting = true;
+  const es = await notificationsApi.createSSEConnection().finally(() => {
+    connecting = false;
+  });
+  if (!es) return;
+  if (subscribers === 0 || stream) {
+    es.close();
+    return;
+  }
   stream = es;
   es.addEventListener('notification', (e) => {
     const notif: Notification = JSON.parse((e as MessageEvent).data);
@@ -47,7 +57,7 @@ function connect(): void {
     es.close();
     if (stream === es) stream = null;
     clearTimeout(retry);
-    retry = setTimeout(connect, 5000); // reconnect after 5s (picks up a refreshed token)
+    retry = setTimeout(() => void connect(), 5000); // reconnect after 5s (picks up a refreshed token)
   };
 }
 
@@ -72,7 +82,7 @@ export function useNotifications() {
     subscribers += 1;
     if (subscribers === 1) {
       void useNotificationStore.getState().refresh();
-      connect();
+      void connect();
       window.addEventListener('flowdesk:notifications-changed', onChanged);
     }
     return () => {

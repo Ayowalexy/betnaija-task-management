@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { User, Theme } from '@/types/index';
 import { authApi } from '@/api/auth';
-import { clearTokens, getAccessToken } from '@/lib/apiClient';
+import { clearAccessToken } from '@/lib/apiClient';
 import { connectStreamUser, disconnectStreamUser } from '@/lib/streamChat';
 
 interface AuthStore {
@@ -53,8 +53,9 @@ export const useAuthStore = create<AuthStore>((set) => ({
   signOutReason: null,
 
   initialize: async () => {
-    const token = getAccessToken();
-    if (!token) {
+    // No token survives a reload by design: get a new access token from the refresh cookie.
+    const restored = await authApi.restoreSession();
+    if (!restored) {
       set({ isInitializing: false });
       return;
     }
@@ -63,7 +64,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
       set({ currentUser: user, isAuthenticated: true, isInitializing: false });
       if (user.role !== 'analyst') void connectStreamUser(user);
     } catch {
-      clearTokens();
+      clearAccessToken();
       set({ isInitializing: false });
     }
   },
