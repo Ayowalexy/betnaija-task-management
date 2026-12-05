@@ -11,9 +11,9 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Tabs, Button, Input } from '@/components/ui/index';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { useToast } from '@/hooks/useToast';
-import { settingsApi } from '@/api/settings';
 import type { OrgSettings, SmtpEncryption } from '@/api/settings';
-import { departmentsApi } from '@/api/departments';
+import { useSettings, useTestSmtp, useUpdateSettings, useUploadLogo } from '@/queries/settings';
+import { useDepartments, useUpdateDepartmentSlas } from '@/queries/departments';
 
 const TABS = [
   { id: 'general',       label: 'General' },
@@ -162,13 +162,21 @@ export function SettingsPage(): ReactElement {
   const activeTab = rawTab && TAB_IDS.includes(rawTab) ? rawTab : 'general';
   const setActiveTab = (tab: string) => setSearchParams(tab === 'general' ? {} : { tab }, { replace: true });
 
-  const [settings, setSettings] = useState<OrgSettings | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [saving, setSaving] = useState<string | null>(null);
+  const settingsQuery = useSettings();
+  const settings = settingsQuery.data ?? null;
+  const loadError = settingsQuery.isError && !settings ? settingsQuery.error.message : null;
+  const departmentsQuery = useDepartments();
+  const updateSettings = useUpdateSettings();
+  const uploadLogo = useUploadLogo();
+  const testSmtp = useTestSmtp();
+  const updateSlas = useUpdateDepartmentSlas();
+  // Which section's save button shows the spinner.
+  const [savingSection, setSavingSection] = useState<string | null>(null);
+  const saving = updateSettings.isPending ? savingSection : updateSlas.isPending ? 'sla' : null;
 
   // General
   const [orgName, setOrgName] = useState('');
-  const [logoUploading, setLogoUploading] = useState(false);
+  const logoUploading = uploadLogo.isPending;
   const logoInputRef = useRef<HTMLInputElement>(null);
 
   // Notifications
@@ -178,7 +186,7 @@ export function SettingsPage(): ReactElement {
   const [smtp, setSmtp] = useState<SmtpForm>(toSmtpForm({ provider: null, host: null, port: null, encryption: null, username: null, password: null, senderName: null, senderEmail: null }));
   const [smtpShowPassword, setSmtpShowPassword] = useState(false);
   const [smtpTestEmail, setSmtpTestEmail] = useState('');
-  const [smtpTesting, setSmtpTesting] = useState(false);
+  const smtpTesting = testSmtp.isPending;
 
   // Payments
   const [paystackPublicKey, setPaystackPublicKey] = useState('');
@@ -188,40 +196,48 @@ export function SettingsPage(): ReactElement {
   // SLA defaults (per department)
   const [slaRows, setSlaRows] = useState<SlaRow[] | null>(null);
 
-  function apply(data: OrgSettings): void {
-    setSettings(data);
-    setOrgName(data.orgName ?? '');
-    setChannels({ ...data.notifChannels });
-    setSmtp(toSmtpForm(data.smtp));
-    setPaystackPublicKey(data.paystackPublicKey ?? '');
-    setPaystackSecretKey('');
-  }
-
+  // Load the forms from the server copy on first load and whenever the saved values change
+  // (after a save). Refetches that bring nothing new leave edits in progress alone. The logo URL
+  // is left out: it is a signed link that changes on every fetch.
+  const formSource = settings ? JSON.stringify({ ...settings, orgLogoUrl: null }) : null;
   useEffect(() => {
-    settingsApi.get().then(apply).catch((err) => setLoadError(err instanceof Error ? err.message : 'Failed to load settings'));
-    departmentsApi
-      .list()
-      .then((res) =>
-        setSlaRows(
-          res.data.map((d) => {
-            const responseHours = d.sla.responseTimeMs / HOUR_MS;
-            const resolutionHours = d.sla.resolutionTimeMs / HOUR_MS;
-            return { id: d.id, name: d.name, responseHours, resolutionHours, savedResponseHours: responseHours, savedResolutionHours: resolutionHours };
-          }),
-        ),
-      )
-      .catch(() => setSlaRows([]));
-  }, []);
+    if (!formSource) return;
+    const saved = JSON.parse(formSource) as OrgSettings;
+    setOrgName(saved.orgName ?? '');
+    setChannels({ ...saved.notifChannels });
+    setSmtp(toSmtpForm(saved.smtp));
+    setPaystackPublicKey(saved.paystackPublicKey ?? '');
+    setPaystackSecretKey('');
+  }, [formSource]);
 
-  async function save(section: string, run: () => Promise<OrgSettings>, message: string): Promise<void> {
-    setSaving(section);
+  // SLA rows follow the department list; a row the user is editing keeps its edits unless the
+  // server value for it changed.
+  const departmentList = departmentsQuery.data?.data;
+  const departmentsFailed = departmentsQuery.isError && !departmentList;
+  useEffect(() => {
+    if (departmentsFailed) {
+      setSlaRows([]);
+      return;
+    }
+    if (!departmentList) return;
+    setSlaRows((prev) =>
+      departmentList.map((d) => {
+        const responseHours = d.sla.responseTimeMs / HOUR_MS;
+        const resolutionHours = d.sla.resolutionTimeMs / HOUR_MS;
+        const old = prev?.find((r) => r.id === d.id);
+        if (old && old.savedResponseHours === responseHours && old.savedResolutionHours === resolutionHours) return { ...old, name: d.name };
+        return { id: d.id, name: d.name, responseHours, resolutionHours, savedResponseHours: responseHours, savedResolutionHours: resolutionHours };
+      }),
+    );
+  }, [departmentList, departmentsFailed]);
+
+  async function save(section: string, payload: Parameters<typeof updateSettings.mutateAsync>[0], message: string): Promise<void> {
+    setSavingSection(section);
     try {
-      apply(await run());
+      await updateSettings.mutateAsync(payload);
       toast({ type: 'success', message });
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to save settings' });
-    } finally {
-      setSaving(null);
     }
   }
 
@@ -231,15 +247,12 @@ export function SettingsPage(): ReactElement {
       toast({ type: 'error', message: 'The logo must be 2 MB or smaller.' });
       return;
     }
-    setLogoUploading(true);
     try {
-      const { logoUrl } = await settingsApi.uploadLogo(file);
-      setSettings((s) => (s ? { ...s, orgLogoUrl: logoUrl } : s));
+      await uploadLogo.mutateAsync(file);
       toast({ type: 'success', message: 'Logo updated' });
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to upload logo' });
     } finally {
-      setLogoUploading(false);
       if (logoInputRef.current) logoInputRef.current.value = '';
     }
   }
@@ -263,15 +276,12 @@ export function SettingsPage(): ReactElement {
 
   async function sendTestEmail(): Promise<void> {
     if (!smtpTestEmail) return;
-    setSmtpTesting(true);
     try {
       // Tests the form as it is now, including unsaved edits; a blank password uses the saved one.
-      const res = await settingsApi.testSmtp(smtpTestEmail.trim(), smtpPayload());
+      const res = await testSmtp.mutateAsync({ to: smtpTestEmail.trim(), smtp: smtpPayload() });
       toast({ type: 'success', message: res.message || `Test email sent to ${smtpTestEmail}` });
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to send test email' });
-    } finally {
-      setSmtpTesting(false);
     }
   }
 
@@ -284,26 +294,33 @@ export function SettingsPage(): ReactElement {
 
   async function saveSla(): Promise<void> {
     if (!changedSla.length) return;
-    setSaving('sla');
-    const results = await Promise.allSettled(
-      changedSla.map((r) =>
-        departmentsApi.update(r.id, { sla: { responseTimeMs: Math.round(r.responseHours * HOUR_MS), resolutionTimeMs: Math.round(r.resolutionHours * HOUR_MS) } }),
-      ),
-    );
-    const savedIds = new Set(changedSla.filter((_, i) => results[i].status === 'fulfilled').map((r) => r.id));
-    setSlaRows((prev) =>
-      prev?.map((r) => (savedIds.has(r.id) ? { ...r, savedResponseHours: r.responseHours, savedResolutionHours: r.resolutionHours } : r)) ?? prev,
-    );
-    const failed = results.length - savedIds.size;
+    let results: PromiseSettledResult<unknown>[];
+    try {
+      results = await updateSlas.mutateAsync(
+        changedSla.map((r) => ({
+          id: r.id,
+          sla: { responseTimeMs: Math.round(r.responseHours * HOUR_MS), resolutionTimeMs: Math.round(r.resolutionHours * HOUR_MS) },
+        })),
+      );
+    } catch (err) {
+      toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to save SLA defaults' });
+      return;
+    }
+    // The refreshed department list marks saved rows as saved; failed rows keep their edits.
+    const saved = results.filter((r) => r.status === 'fulfilled').length;
+    const failed = results.length - saved;
     if (failed) toast({ type: 'error', message: `${failed} department${failed === 1 ? '' : 's'} could not be saved.` });
-    else toast({ type: 'success', message: `SLA defaults saved for ${savedIds.size} department${savedIds.size === 1 ? '' : 's'}.` });
-    setSaving(null);
+    else toast({ type: 'success', message: `SLA defaults saved for ${saved} department${saved === 1 ? '' : 's'}.` });
   }
 
   if (loadError) {
     return (
       <PageWrapper title="Settings" subtitle="Configure global platform settings">
-        <EmptyState title="Settings could not be loaded" description={loadError} />
+        <EmptyState
+          title="Settings could not be loaded"
+          description={loadError}
+          action={<Button variant="outline" size="sm" onClick={() => void settingsQuery.refetch()}>Try again</Button>}
+        />
       </PageWrapper>
     );
   }
@@ -329,7 +346,7 @@ export function SettingsPage(): ReactElement {
           icon={<Building2 size={20} />}
           title="Organization Settings"
           description="Manage your organization's name and branding"
-          onSave={() => void save('general', () => settingsApi.update({ orgName: orgName.trim() }), 'General settings saved')}
+          onSave={() => void save('general', { orgName: orgName.trim() }, 'General settings saved')}
           saving={saving === 'general'}
           saveDisabled={!orgName.trim() || orgName.trim() === settings.orgName}
         >
@@ -379,7 +396,7 @@ export function SettingsPage(): ReactElement {
           icon={<Bell size={20} />}
           title="Notification Channels"
           description="Choose which channels the platform may use. People pick their own channels from these on their profile."
-          onSave={() => void save('notifs', () => settingsApi.update({ notifChannels: channels }), 'Notification channels saved')}
+          onSave={() => void save('notifs', { notifChannels: channels }, 'Notification channels saved')}
           saving={saving === 'notifs'}
           saveDisabled={!channelsDirty}
         >
@@ -447,7 +464,7 @@ export function SettingsPage(): ReactElement {
           icon={<Server size={20} />}
           title="SMTP Configuration"
           description="Configure the outgoing mail server used for all platform notifications"
-          onSave={() => void save('smtp', () => settingsApi.update({ smtp: smtpPayload() }), 'SMTP settings saved')}
+          onSave={() => void save('smtp', { smtp: smtpPayload() }, 'SMTP settings saved')}
           saving={saving === 'smtp'}
           saveLabel="Save SMTP Settings"
         >
@@ -536,7 +553,7 @@ export function SettingsPage(): ReactElement {
           onSave={() =>
             void save(
               'payments',
-              () => settingsApi.update({ paystackPublicKey: paystackPublicKey.trim(), ...(paystackSecretKey.trim() ? { paystackSecretKey: paystackSecretKey.trim() } : {}) }),
+              { paystackPublicKey: paystackPublicKey.trim(), ...(paystackSecretKey.trim() ? { paystackSecretKey: paystackSecretKey.trim() } : {}) },
               'Paystack keys saved',
             )
           }

@@ -1,4 +1,3 @@
-import { useState, useEffect, useCallback } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Building2, Ticket, Users } from 'lucide-react';
@@ -6,49 +5,24 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Button } from '@/components/ui/index';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { useModal } from '@/hooks/useModal';
-import { useToast } from '@/hooks/useToast';
-import { departmentsApi } from '@/api/departments';
-import type { Department } from '@/types/index';
+import { cn } from '@/lib/cn';
+import { useDepartments } from '@/queries/departments';
 import { DepartmentCard } from './DepartmentCard.js';
 import { CreateDepartmentModal } from './CreateDepartmentModal.js';
 
 export function DepartmentsPage(): ReactElement {
   const navigate = useNavigate();
   const { isOpen, open, close } = useModal();
-  const { toast } = useToast();
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchDepartments = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await departmentsApi.list({ limit: 100 });
-      setDepartments(result.data);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load departments';
-      setError(message);
-      toast({ type: 'error', message });
-    } finally {
-      setLoading(false);
-    }
-  }, [toast]);
-
-  useEffect(() => {
-    void fetchDepartments();
-  }, [fetchDepartments]);
-
-  function handleCreateSuccess(): void {
-    close();
-    void fetchDepartments();
-  }
+  const departmentsQuery = useDepartments({ limit: 100 });
+  const departments = departmentsQuery.data?.data ?? [];
+  const loading = departmentsQuery.isPending;
+  const error = departmentsQuery.isError && !departmentsQuery.data ? departmentsQuery.error.message : null;
 
   function handleCardClick(id: string): void {
     void navigate(`/departments/${id}`);
   }
 
-  const totalDepts = departments.length;
+  const totalDepts = departmentsQuery.data?.total ?? departments.length;
   const totalActiveTickets = departments.reduce((sum, d) => sum + (d.activeTicketCount ?? 0), 0);
   // The head is already included in memberIds (the backend adds them as a member on assignment).
   const totalMembers = departments.reduce((sum, d) => sum + d.memberIds.length, 0);
@@ -107,7 +81,7 @@ export function DepartmentsPage(): ReactElement {
             icon={<Building2 size={40} />}
             title="Failed to load departments"
             description={error}
-            action={<Button onClick={() => void fetchDepartments()}>Retry</Button>}
+            action={<Button onClick={() => void departmentsQuery.refetch()}>Retry</Button>}
           />
         ) : departments.length === 0 ? (
           <EmptyState
@@ -121,7 +95,12 @@ export function DepartmentsPage(): ReactElement {
             }
           />
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,_minmax(280px,_1fr))] gap-5 [@media(max-width:640px)]:grid-cols-[1fr]">
+          <div
+            className={cn(
+              'grid grid-cols-[repeat(auto-fill,_minmax(280px,_1fr))] gap-5 [@media(max-width:640px)]:grid-cols-[1fr] transition-opacity',
+              departmentsQuery.isFetching && !loading && 'opacity-60',
+            )}
+          >
             {departments.map((dept) => (
               <DepartmentCard key={dept.id} department={dept} onClick={handleCardClick} />
             ))}
@@ -129,7 +108,7 @@ export function DepartmentsPage(): ReactElement {
         )}
       </div>
 
-      <CreateDepartmentModal isOpen={isOpen} onClose={close} onSuccess={handleCreateSuccess} />
+      <CreateDepartmentModal isOpen={isOpen} onClose={close} />
     </PageWrapper>
   );
 }

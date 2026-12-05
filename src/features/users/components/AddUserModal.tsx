@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Mail } from 'lucide-react';
 import { Modal, Button, Input, Select } from '@/components/ui/index';
 import { useToast } from '@/hooks/useToast';
-import { usersApi } from '@/api/users';
+import { useCreateUser } from '@/queries/users';
 import { DEPARTMENTLESS_ROLES } from '@/lib/roles';
 import type { Department } from '@/types/index';
 import { createUserSchema } from '../schemas';
@@ -14,7 +14,6 @@ interface AddUserModalProps {
   isOpen: boolean;
   onClose: () => void;
   departments: Department[];
-  onSuccess?: () => void;
 }
 
 const roleOptions = [
@@ -24,8 +23,9 @@ const roleOptions = [
   { value: 'analyst', label: 'Insights Analyst — read-only reports & analytics' },
 ];
 
-export function AddUserModal({ isOpen, onClose, departments, onSuccess }: AddUserModalProps): ReactElement {
+export function AddUserModal({ isOpen, onClose, departments }: AddUserModalProps): ReactElement {
   const { toast } = useToast();
+  const createUser = useCreateUser();
 
   const {
     register,
@@ -51,7 +51,7 @@ export function AddUserModal({ isOpen, onClose, departments, onSuccess }: AddUse
     try {
       // The server generates the temporary password and emails it with the invitation;
       // signing in with it takes the person through the emailed-code setup flow.
-      const created = await usersApi.create({
+      const created = await createUser.mutateAsync({
         name: data.name.trim(),
         email: data.email.trim(),
         role: data.role,
@@ -63,7 +63,6 @@ export function AddUserModal({ isOpen, onClose, departments, onSuccess }: AddUse
         toast({ type: 'success', message: `${created.name} was invited — a setup email is on its way to ${created.email}.` });
       }
       reset();
-      onSuccess?.();
       onClose();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to create user' });

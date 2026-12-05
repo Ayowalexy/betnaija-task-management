@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Button, Modal, Select } from '@/components/ui/index';
 import { useToast } from '@/hooks/useToast';
-import { usersApi } from '@/api/users';
+import { useUpdateUser } from '@/queries/users';
 import type { Department, User, UserRole } from '@/types/index';
 import { DEPARTMENTLESS_ROLES, ROLE_LABELS } from '@/lib/roles';
 
@@ -10,21 +10,26 @@ interface Props {
   user: User | null;
   departments: Department[];
   onClose: () => void;
-  onSaved: () => void;
 }
 
 /** Change a user's role and department — e.g. promote someone to Insights Analyst. */
-export function EditUserAccessModal({ user, departments, onClose, onSaved }: Props): ReactElement | null {
+export function EditUserAccessModal({ user, departments, onClose }: Props): ReactElement | null {
   const { toast } = useToast();
   const [role, setRole] = useState<UserRole>('team_member');
   const [departmentId, setDepartmentId] = useState('');
-  const [saving, setSaving] = useState(false);
+  const updateUser = useUpdateUser();
+  const saving = updateUser.isPending;
+  const userId = user?.id;
+  const userRole = user?.role;
+  const userDepartmentId = user?.departmentId;
 
+  // Reset the form when a different user is opened (not on every background refetch).
   useEffect(() => {
-    if (!user) return;
-    setRole(user.role);
-    setDepartmentId(user.departmentId ?? '');
-  }, [user]);
+    if (!userId || !userRole) return;
+    setRole(userRole);
+    setDepartmentId(userDepartmentId ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
 
   if (!user) return null;
   const departmentless = DEPARTMENTLESS_ROLES.includes(role);
@@ -33,19 +38,12 @@ export function EditUserAccessModal({ user, departments, onClose, onSaved }: Pro
 
   async function save() {
     if (!user) return;
-    setSaving(true);
     try {
-      await usersApi.update(user.id, {
-        role,
-        departmentId: departmentless ? null : departmentId,
-      });
+      await updateUser.mutateAsync({ id: user.id, payload: { role, departmentId: departmentless ? null : departmentId } });
       toast({ type: 'success', message: `${user.name} is now ${ROLE_LABELS[role]}.` });
-      onSaved();
       onClose();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to update user' });
-    } finally {
-      setSaving(false);
     }
   }
 

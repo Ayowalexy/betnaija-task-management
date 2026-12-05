@@ -11,10 +11,11 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useToast } from '@/hooks/useToast';
 import { auditApi } from '@/api/audit';
-import type { AuditFacets, AuditFilters, AuditLogEntry } from '@/api/audit';
-import { departmentsApi } from '@/api/departments';
-import { usersApi } from '@/api/users';
-import type { Department, User } from '@/types/index';
+import type { AuditFilters, AuditLogEntry } from '@/api/audit';
+import { cn } from '@/lib/cn';
+import { useAuditFacets, useAuditLogs } from '@/queries/audit';
+import { useDepartments } from '@/queries/departments';
+import { useUsers } from '@/queries/users';
 import { formatRole, ROLE_LABELS } from '@/lib/roles';
 import { actionLabel, entityHref, entityLabel } from '../labels';
 import { AuditDetailModal } from './AuditDetailModal';
@@ -38,12 +39,14 @@ export function AuditLogPage(): ReactElement {
 
   const [searchDraft, setSearchDraft] = useState(filters.search ?? '');
   const debouncedSearch = useDebounce(searchDraft, 350);
-  const [rows, setRows] = useState<AuditLogEntry[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [users, setUsers] = useState<User[]>([]);
-  const [facets, setFacets] = useState<AuditFacets>({ entityTypes: [], actions: [] });
+  const departments = useDepartments({ limit: 200 }).data?.data ?? [];
+  const users = useUsers({ limit: 500 }).data?.data ?? [];
+  const facets = useAuditFacets().data ?? { entityTypes: [], actions: [] };
+  // Superseded requests (quick filter changes) are cancelled by the query's abort signal.
+  const logsQuery = useAuditLogs({ ...filters, page, limit: PAGE_SIZE });
+  const rows = logsQuery.data?.data ?? [];
+  const total = logsQuery.data?.total ?? 0;
+  const loading = logsQuery.isPending;
   const [detail, setDetail] = useState<AuditLogEntry | null>(null);
   const [exporting, setExporting] = useState(false);
 
@@ -64,28 +67,6 @@ export function AuditLogPage(): ReactElement {
   useEffect(() => {
     if ((filters.search ?? '') !== debouncedSearch) update({ search: debouncedSearch });
   }, [debouncedSearch, filters.search, update]);
-
-  useEffect(() => {
-    departmentsApi.list({ limit: 200 }).then((r) => setDepartments(r.data)).catch(() => {});
-    usersApi.list({ limit: 500 }).then((r) => setUsers(r.data)).catch(() => {});
-    auditApi.facets().then(setFacets).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    setLoading(true);
-    auditApi
-      .list({ ...filters, page, limit: PAGE_SIZE }, ctrl.signal)
-      .then((res) => {
-        setRows(res.data);
-        setTotal(res.total);
-      })
-      .catch((err: unknown) => {
-        if (!ctrl.signal.aborted) toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to load audit log' });
-      })
-      .finally(() => !ctrl.signal.aborted && setLoading(false));
-    return () => ctrl.abort();
-  }, [filters, page, toast]);
 
   const actionOptions = facets.actions
     .filter((a) => !filters.entityType || a.entityType === filters.entityType)
@@ -255,15 +236,25 @@ export function AuditLogPage(): ReactElement {
 
       <p className="text-xs text-text-secondary mb-2">{loading ? 'Loading…' : `${total.toLocaleString()} entr${total === 1 ? 'y' : 'ies'}`}</p>
 
-      <DataTable<AuditLogEntry>
-        columns={columns}
-        data={rows}
-        keyExtractor={(e) => e.id}
-        onRowClick={setDetail}
-        loading={loading && !rows.length}
-        serverPagination={{ page, pageSize: PAGE_SIZE, totalItems: total, onPageChange: (p) => update({ page: String(p) }) }}
-        emptyState={<EmptyState title="No audit entries" description={hasFilters ? 'Nothing matches these filters.' : 'Actions will appear here as people use the platform.'} />}
-      />
+      {logsQuery.isError && !logsQuery.data ? (
+        <EmptyState
+          title="Couldn't load the audit log"
+          description={logsQuery.error.message}
+          action={<Button variant="outline" size="sm" onClick={() => void logsQuery.refetch()}>Try again</Button>}
+        />
+      ) : (
+        <div className={cn('transition-opacity', logsQuery.isFetching && !loading && 'opacity-60')}>
+          <DataTable<AuditLogEntry>
+            columns={columns}
+            data={rows}
+            keyExtractor={(e) => e.id}
+            onRowClick={setDetail}
+            loading={loading}
+            serverPagination={{ page, pageSize: PAGE_SIZE, totalItems: total, onPageChange: (p) => update({ page: String(p) }) }}
+            emptyState={<EmptyState title="No audit entries" description={hasFilters ? 'Nothing matches these filters.' : 'Actions will appear here as people use the platform.'} />}
+          />
+        </div>
+      )}
 
       <AuditDetailModal entry={detail} onClose={() => setDetail(null)} />
     </PageWrapper>

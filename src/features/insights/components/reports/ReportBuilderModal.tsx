@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Button, Checkbox, Input, Modal, Textarea } from '@/components/ui/index';
 import { useToast } from '@/hooks/useToast';
-import { reportsApi } from '@/api/reports';
+import { useCreateReport, useUpdateReport } from '@/queries/reports';
 import type { SavedReport } from '@/api/reports';
 import type { InsightFilters, InsightSection } from '@/api/insights';
 import type { Department } from '@/types/index';
@@ -19,7 +19,7 @@ interface Props {
   report?: SavedReport | null;
   /** Prefill for a new report (e.g. the dashboard's current filters). */
   initialConfig?: InsightFilters;
-  onSaved: (report: SavedReport) => void;
+  onSaved?: (report: SavedReport) => void;
 }
 
 export function ReportBuilderModal({ isOpen, onClose, departments, report, initialConfig, onSaved }: Props): ReactElement {
@@ -27,7 +27,9 @@ export function ReportBuilderModal({ isOpen, onClose, departments, report, initi
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [config, setConfig] = useState<InsightFilters>(DEFAULT_FILTERS);
-  const [saving, setSaving] = useState(false);
+  const createReport = useCreateReport();
+  const updateReport = useUpdateReport();
+  const saving = createReport.isPending || updateReport.isPending;
   const [touched, setTouched] = useState(false);
 
   useEffect(() => {
@@ -52,7 +54,6 @@ export function ReportBuilderModal({ isOpen, onClose, departments, report, initi
   async function handleSave() {
     setTouched(true);
     if (name.trim().length < 2 || !config.sections.length || !isQueryable(config)) return;
-    setSaving(true);
     try {
       const payload = {
         name: name.trim(),
@@ -67,14 +68,12 @@ export function ReportBuilderModal({ isOpen, onClose, departments, report, initi
           sections: config.sections,
         },
       };
-      const saved = report ? await reportsApi.update(report.id, payload) : await reportsApi.create(payload);
+      const saved = report ? await updateReport.mutateAsync({ id: report.id, payload }) : await createReport.mutateAsync(payload);
       toast({ type: 'success', message: report ? 'Report updated.' : 'Report saved.' });
-      onSaved(saved);
+      onSaved?.(saved);
       onClose();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to save report.' });
-    } finally {
-      setSaving(false);
     }
   }
 

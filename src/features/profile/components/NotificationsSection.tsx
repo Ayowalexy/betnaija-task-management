@@ -3,9 +3,8 @@ import type { ReactElement, ReactNode } from 'react';
 import { Mail, MessageSquare, MessageCircle, Save, Smartphone } from 'lucide-react';
 import type { User } from '@/types/index';
 import { Button, Switch } from '@/components/ui/index';
-import { useAuthStore } from '@/store/authStore';
 import { useToast } from '@/hooks/useToast';
-import { profileApi } from '@/api/profile';
+import { useUpdateProfile } from '@/queries/profile';
 import { SettingsSection } from './SettingsSection';
 
 type Channel = 'email' | 'teams' | 'whatsapp' | 'sms';
@@ -26,27 +25,24 @@ function toPrefs(p: User['notificationPrefs']): Prefs {
 
 export function NotificationsSection({ user }: { user: User }): ReactElement {
   const { toast } = useToast();
-  const updateCurrentUser = useAuthStore((s) => s.updateCurrentUser);
+  const updateProfile = useUpdateProfile();
+  const saving = updateProfile.isPending;
   const [saved, setSaved] = useState<Prefs>(() => toPrefs(user.notificationPrefs));
   const [prefs, setPrefs] = useState<Prefs>(saved);
-  const [saving, setSaving] = useState(false);
   const dirty = CHANNELS.some((c) => prefs[c.key] !== saved[c.key]);
   const enabled = CHANNELS.filter((c) => prefs[c.key]).length;
   const needsPhone = !user.phoneNumber && PHONE_CHANNELS.some((k) => prefs[k]);
 
   async function save() {
-    setSaving(true);
     try {
-      const updated = await profileApi.update({ notificationPrefs: prefs });
+      // useUpdateProfile also updates the signed-in user in the store.
+      const updated = await updateProfile.mutateAsync({ notificationPrefs: prefs });
       const next = toPrefs(updated.notificationPrefs);
-      updateCurrentUser({ notificationPrefs: updated.notificationPrefs });
       setSaved(next);
       setPrefs(next);
       toast({ type: 'success', message: 'Notification preferences saved.' });
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to save notification preferences.' });
-    } finally {
-      setSaving(false);
     }
   }
 

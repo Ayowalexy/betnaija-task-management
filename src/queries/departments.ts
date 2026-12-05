@@ -73,3 +73,15 @@ export function useRemoveRequestType() {
     { invalidates: [qk.departments.all] },
   );
 }
+
+/**
+ * Saves the SLA of several departments at once (settings → SLA defaults). Each update succeeds or
+ * fails on its own; the result lists them in order. The cache is refreshed once, at the end.
+ */
+export function useUpdateDepartmentSlas() {
+  return useApiMutation(
+    (rows: { id: string; sla: { responseTimeMs: number; resolutionTimeMs: number } }[]) =>
+      Promise.allSettled(rows.map((r) => departmentsApi.update(r.id, { sla: r.sla }))),
+    { invalidates: AFFECTS.departments },
+  );
+}

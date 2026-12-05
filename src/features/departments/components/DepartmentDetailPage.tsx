@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
@@ -13,13 +13,23 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { useToast } from '@/hooks/useToast';
 import { useModal } from '@/hooks/useModal';
 import { useDebounce } from '@/hooks/useDebounce';
-import { departmentsApi } from '@/api/departments';
-import type { CreateRequestTypePayload } from '@/api/departments';
-import { usersApi } from '@/api/users';
-import { ticketsApi } from '@/api/tickets';
-import { utilitiesApi } from '@/api/utilities';
+import type { CreateDepartmentPayload, CreateRequestTypePayload } from '@/api/departments';
+import {
+  useAddDepartmentMember,
+  useCreateRequestType,
+  useDepartment,
+  useDepartments,
+  useRemoveDepartment,
+  useRemoveDepartmentMember,
+  useRemoveRequestType,
+  useUpdateDepartment,
+  useUpdateRequestType,
+} from '@/queries/departments';
+import { useUsers } from '@/queries/users';
+import { useTickets } from '@/queries/tickets';
+import { useUtilities } from '@/queries/utilities';
 import { formatRole } from '@/lib/roles';
-import type { Department, RequestType, RoutingType, Ticket as TicketType, TicketPriority, User, UserStatus, Utility } from '@/types/index';
+import type { Department, RequestType, RoutingType, Ticket as TicketType, TicketPriority, User, UserStatus } from '@/types/index';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -183,24 +193,15 @@ function AddMemberModal({ isOpen, onClose, dept, onAdd }: {
 }): ReactElement {
   const [search, setSearch] = useState('');
   const debounced = useDebounce(search.trim(), 300);
-  const [results, setResults] = useState<User[] | null>(null);
   const [selected, setSelected] = useState<User | null>(null);
   const [adding, setAdding] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    let cancelled = false;
-    setResults(null);
-    usersApi
-      .list({ search: debounced || undefined, status: 'active', limit: 20 })
-      .then((res) => {
-        if (cancelled) return;
-        // Organisation-wide roles can't join a department; existing members are already here.
-        setResults(res.data.filter((u) => u.role !== 'root_admin' && u.role !== 'analyst' && !dept.memberIds.includes(u.id)));
-      })
-      .catch(() => { if (!cancelled) setResults([]); });
-    return () => { cancelled = true; };
-  }, [isOpen, debounced, dept.memberIds]);
+  const usersQuery = useUsers({ search: debounced || undefined, status: 'active', limit: 20 }, { enabled: isOpen });
+  // Organisation-wide roles can't join a department; existing members are already here.
+  const results = usersQuery.isError
+    ? []
+    : usersQuery.data && !usersQuery.isPlaceholderData
+      ? usersQuery.data.data.filter((u) => u.role !== 'root_admin' && u.role !== 'analyst' && !dept.memberIds.includes(u.id))
+      : null;
 
   function close() {
     setSearch('');
@@ -293,8 +294,9 @@ export function DepartmentDetailPage(): ReactElement {
     });
   }
 
-  const [dept, setDept] = useState<DepartmentDetail | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const deptQuery = useDepartment(id);
+  const dept = (deptQuery.data as DepartmentDetail | undefined) ?? null;
+  const loadError = deptQuery.isError && !dept ? deptQuery.error.message : null;
 
   // Overview forms (SLA, description, webhook)
   const [responseHours, setResponseHours] = useState('');
@@ -303,64 +305,51 @@ export function DepartmentDetailPage(): ReactElement {
   const [webhook, setWebhook] = useState('');
   // Settings form
   const [settingsForm, setSettingsForm] = useState({ name: '', slug: '', headId: '', routing: 'roster_based' as RoutingType });
-  const [heads, setHeads] = useState<User[]>([]);
-  const [saving, setSaving] = useState<string | null>(null);
-
-  const [tickets, setTickets] = useState<{ rows: TicketType[]; total: number } | null>(null);
-  const [utilities, setUtilities] = useState<Utility[] | null>(null);
-  const [allDepartments, setAllDepartments] = useState<Department[]>([]);
+  // Which section's save button shows the spinner.
+  const [savingSection, setSavingSection] = useState<string | null>(null);
   const [selectedUtilityIds, setSelectedUtilityIds] = useState<string[]>([]);
   const [newRequestType, setNewRequestType] = useState<RequestTypeForm>(EMPTY_REQUEST_TYPE);
 
   const [confirm, setConfirm] = useState<ConfirmTarget | null>(null);
-  const [confirmBusy, setConfirmBusy] = useState(false);
   const addMemberModal = useModal();
   const deleteModal = useModal();
 
-  function applyDept(d: DepartmentDetail) {
-    setDept(d);
-    setResponseHours(String(msToHours(d.sla.responseTimeMs)));
-    setResolutionHours(String(msToHours(d.sla.resolutionTimeMs)));
-    setDescription(d.description ?? '');
-    setWebhook(d.teamsWebhook ?? '');
-    setSettingsForm({ name: d.name, slug: d.slug, headId: d.headId ?? '', routing: d.routing });
-    setSelectedUtilityIds(d.utilityIds ?? []);
-  }
+  const heads = useUsers({ role: 'dept_head', status: 'active', limit: 100 }).data?.data ?? [];
+  const utilitiesQuery = useUtilities();
+  const utilities = utilitiesQuery.data?.data ?? (utilitiesQuery.isError ? [] : null);
+  const allDepartments: Department[] = useDepartments().data?.data ?? [];
+  const ticketsQuery = useTickets(
+    { departmentIds: id ? [id] : [], page: ticketPage, limit: TICKET_PAGE_SIZE, sortBy: 'createdAt', sortOrder: 'desc' },
+    { enabled: !!id && activeTab === 'tickets' },
+  );
+  const tickets = ticketsQuery.data
+    ? { rows: ticketsQuery.data.data, total: ticketsQuery.data.total }
+    : ticketsQuery.isError ? { rows: [], total: 0 } : null;
 
-  const fetchDept = useCallback(async () => {
-    if (!id) return;
-    try {
-      applyDept((await departmentsApi.get(id)) as DepartmentDetail);
-      setLoadError(null);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Failed to load department');
-    }
-  }, [id]);
+  const updateDept = useUpdateDepartment();
+  const removeDept = useRemoveDepartment();
+  const addMemberMutation = useAddDepartmentMember();
+  const removeMember = useRemoveDepartmentMember();
+  const createRequestType = useCreateRequestType();
+  const updateRequestType = useUpdateRequestType();
+  const removeRequestType = useRemoveRequestType();
+  const saving = updateDept.isPending ? savingSection
+    : createRequestType.isPending ? 'requestType'
+    : removeDept.isPending ? 'delete'
+    : null;
+  const confirmBusy = removeMember.isPending || removeRequestType.isPending;
 
+  // Load the forms from the server copy whenever it changes (first load and after each save).
+  // Background refetches that bring nothing new keep the same object, so edits in progress stay.
   useEffect(() => {
-    void fetchDept();
-  }, [fetchDept]);
-
-  useEffect(() => {
-    usersApi.list({ role: 'dept_head', status: 'active', limit: 100 }).then((res) => setHeads(res.data)).catch(() => {});
-    utilitiesApi.list().then((res) => setUtilities(res.data)).catch(() => setUtilities([]));
-    departmentsApi.list().then((res) => setAllDepartments(res.data)).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    if (!id || activeTab !== 'tickets') return;
-    let cancelled = false;
-    setTickets(null);
-    ticketsApi
-      .list({ departmentIds: [id], page: ticketPage, limit: TICKET_PAGE_SIZE, sortBy: 'createdAt', sortOrder: 'desc' })
-      .then((res) => { if (!cancelled) setTickets({ rows: res.data, total: res.total }); })
-      .catch((err) => {
-        if (cancelled) return;
-        setTickets({ rows: [], total: 0 });
-        toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to load tickets' });
-      });
-    return () => { cancelled = true; };
-  }, [id, activeTab, ticketPage, toast]);
+    if (!dept) return;
+    setResponseHours(String(msToHours(dept.sla.responseTimeMs)));
+    setResolutionHours(String(msToHours(dept.sla.resolutionTimeMs)));
+    setDescription(dept.description ?? '');
+    setWebhook(dept.teamsWebhook ?? '');
+    setSettingsForm({ name: dept.name, slug: dept.slug, headId: dept.headId ?? '', routing: dept.routing });
+    setSelectedUtilityIds(dept.utilityIds ?? []);
+  }, [dept]);
 
   if (loadError) {
     return (
@@ -387,17 +376,15 @@ export function DepartmentDetailPage(): ReactElement {
   const head = members.find((m) => m.id === d.headId);
   const isRoster = d.routing === 'roster_based';
 
-  async function update(section: string, payload: Parameters<typeof departmentsApi.update>[1], message: string): Promise<boolean> {
-    setSaving(section);
+  async function update(section: string, payload: Partial<Omit<CreateDepartmentPayload, 'requestTypes'>>, message: string): Promise<boolean> {
+    setSavingSection(section);
     try {
-      applyDept((await departmentsApi.update(d.id, payload)) as DepartmentDetail);
+      await updateDept.mutateAsync({ id: d.id, payload });
       toast({ type: 'success', message });
       return true;
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to update department' });
       return false;
-    } finally {
-      setSaving(null);
     }
   }
 
@@ -425,9 +412,8 @@ export function DepartmentDetailPage(): ReactElement {
 
   async function addMember(user: User): Promise<void> {
     try {
-      await departmentsApi.addMember(d.id, user.id);
+      await addMemberMutation.mutateAsync({ departmentId: d.id, userId: user.id });
       toast({ type: 'success', message: `${user.name} added to ${d.name}` });
-      await fetchDept();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to add member' });
     }
@@ -435,44 +421,35 @@ export function DepartmentDetailPage(): ReactElement {
 
   async function runConfirmed(): Promise<void> {
     if (!confirm) return;
-    setConfirmBusy(true);
     try {
       if (confirm.kind === 'member') {
-        await departmentsApi.removeMember(d.id, confirm.member.id);
+        await removeMember.mutateAsync({ departmentId: d.id, userId: confirm.member.id });
         toast({ type: 'success', message: `${confirm.member.name} removed from ${d.name}` });
       } else {
-        await departmentsApi.removeRequestType(d.id, confirm.requestType.id);
+        await removeRequestType.mutateAsync({ departmentId: d.id, requestTypeId: confirm.requestType.id });
         toast({ type: 'success', message: 'Request type removed' });
       }
       setConfirm(null);
-      await fetchDept();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Something went wrong' });
-    } finally {
-      setConfirmBusy(false);
     }
   }
 
   async function addRequestType(): Promise<void> {
     if (requestTypeError(newRequestType)) return;
-    setSaving('requestType');
     try {
-      await departmentsApi.createRequestType(d.id, toPayload(newRequestType));
+      await createRequestType.mutateAsync({ departmentId: d.id, payload: toPayload(newRequestType) });
       setNewRequestType(EMPTY_REQUEST_TYPE);
       toast({ type: 'success', message: 'Request type added' });
-      await fetchDept();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to add request type' });
-    } finally {
-      setSaving(null);
     }
   }
 
   async function saveRequestType(requestTypeId: string, payload: CreateRequestTypePayload): Promise<boolean> {
     try {
-      await departmentsApi.updateRequestType(d.id, requestTypeId, payload);
+      await updateRequestType.mutateAsync({ departmentId: d.id, requestTypeId, payload });
       toast({ type: 'success', message: 'Request type updated' });
-      await fetchDept();
       return true;
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to update request type' });
@@ -481,16 +458,13 @@ export function DepartmentDetailPage(): ReactElement {
   }
 
   async function deleteDepartment(): Promise<void> {
-    setSaving('delete');
     try {
-      await departmentsApi.remove(d.id);
+      await removeDept.mutateAsync(d.id);
       deleteModal.close();
       toast({ type: 'success', message: 'Department deleted' });
       void navigate('/departments');
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to delete department' });
-    } finally {
-      setSaving(null);
     }
   }
 
@@ -768,7 +742,7 @@ export function DepartmentDetailPage(): ReactElement {
                 if (nameError || slugError || !settingsDirty) return;
                 void update(
                   'settings',
-                  { name: settingsForm.name.trim(), slug: settingsForm.slug, headId: settingsForm.headId || null, routing: settingsForm.routing } as Parameters<typeof departmentsApi.update>[1],
+                  { name: settingsForm.name.trim(), slug: settingsForm.slug, headId: settingsForm.headId || null, routing: settingsForm.routing } as Partial<Omit<CreateDepartmentPayload, 'requestTypes'>>,
                   'Department updated',
                 );
               }}

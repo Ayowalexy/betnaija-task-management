@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/index.js';
 import { Select } from '@/components/ui/index.js';
 import { Checkbox } from '@/components/ui/index.js';
 import { useToast } from '@/hooks/useToast.js';
-import { utilitiesApi } from '@/api/utilities.js';
+import { useCreateUtility } from '@/queries/utilities';
 import type { CalendarProvider, CalendarSyncMode } from '@/types/index.js';
 import { createUtilitySchema } from '../schemas.js';
 import type { CreateUtilityFormData } from '../schemas.js';
@@ -17,7 +17,6 @@ import type { CreateUtilityFormData } from '../schemas.js';
 interface CreateUtilityModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess?: () => void;
 }
 
 const PROVIDER_OPTIONS = [
@@ -31,8 +30,9 @@ const SYNC_MODE_OPTIONS = [
   { value: 'event', label: 'Create a calendar event/block only' },
 ];
 
-export function CreateUtilityModal({ isOpen, onClose, onSuccess }: CreateUtilityModalProps): ReactElement {
+export function CreateUtilityModal({ isOpen, onClose }: CreateUtilityModalProps): ReactElement {
   const { toast } = useToast();
+  const createUtility = useCreateUtility();
 
   const {
     register,
@@ -67,7 +67,7 @@ export function CreateUtilityModal({ isOpen, onClose, onSuccess }: CreateUtility
 
   async function onSubmit(data: CreateUtilityFormData): Promise<void> {
     try {
-      await utilitiesApi.create({
+      await createUtility.mutateAsync({
         name: data.name,
         description: data.description,
         options: data.options.map((opt) => ({ name: opt.name })),
@@ -78,8 +78,7 @@ export function CreateUtilityModal({ isOpen, onClose, onSuccess }: CreateUtility
       });
       toast({ type: 'success', message: 'Utility created successfully' });
       reset();
-      if (onSuccess) onSuccess();
-      else onClose();
+      onClose();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create utility';
       toast({ type: 'error', message });

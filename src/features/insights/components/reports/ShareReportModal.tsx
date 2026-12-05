@@ -1,12 +1,13 @@
 import { cn } from '@/lib/cn';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { formatDistanceToNow, format } from 'date-fns';
 import { Copy, Link2, Ban } from 'lucide-react';
 import { Badge, Button, Input, Modal, Select } from '@/components/ui/index';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useToast } from '@/hooks/useToast';
-import { reportsApi, shareUrl } from '@/api/reports';
+import { shareUrl } from '@/api/reports';
+import { useCreateReportShare, useReportShares, useRevokeReportShare } from '@/queries/reports';
 import type { ReportShare, SavedReport } from '@/api/reports';
 
 const EXPIRY_OPTIONS = [
@@ -30,35 +31,29 @@ function toLocalInput(d: Date): string {
 interface Props {
   report: SavedReport | null;
   onClose: () => void;
-  onChanged?: () => void;
 }
 
-export function ShareReportModal({ report, onClose, onChanged }: Props): ReactElement {
+export function ShareReportModal({ report, onClose }: Props): ReactElement {
   const { toast } = useToast();
-  const [shares, setShares] = useState<ReportShare[]>([]);
+  const reportId = report?.id;
+  const sharesQuery = useReportShares(reportId);
+  const shares = sharesQuery.data ?? [];
+  const createShare = useCreateReportShare();
+  const revokeShare = useRevokeReportShare();
+  const creating = createShare.isPending;
+  const revoking = revokeShare.isPending;
   const [label, setLabel] = useState('');
   const [expiry, setExpiry] = useState('7d');
   const [customExpiry, setCustomExpiry] = useState(() => toLocalInput(new Date(Date.now() + 14 * 24 * HOUR)));
-  const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<ReportShare | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<ReportShare | null>(null);
-  const [revoking, setRevoking] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!report) return;
-    try {
-      setShares(await reportsApi.listShares(report.id));
-    } catch {
-      toast({ type: 'error', message: 'Failed to load share links.' });
-    }
-  }, [report, toast]);
-
+  // A different report starts with a clean form.
   useEffect(() => {
     setCreated(null);
     setLabel('');
     setExpiry('7d');
-    void load();
-  }, [load]);
+  }, [reportId]);
 
   async function copy(token: string) {
     try {
@@ -82,35 +77,25 @@ export function ShareReportModal({ report, onClose, onChanged }: Props): ReactEl
     } else if (expiry !== 'never') {
       expiresAt = new Date(Date.now() + OFFSETS[expiry]).toISOString();
     }
-    setCreating(true);
     try {
-      const share = await reportsApi.createShare(report.id, { label: label.trim() || null, expiresAt });
+      const share = await createShare.mutateAsync({ id: report.id, payload: { label: label.trim() || null, expiresAt } });
       setCreated(share);
       setLabel('');
-      await load();
-      onChanged?.();
       void copy(share.token);
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to create link.' });
-    } finally {
-      setCreating(false);
     }
   }
 
   async function handleRevoke() {
     if (!report || !revokeTarget) return;
-    setRevoking(true);
     try {
-      await reportsApi.revokeShare(report.id, revokeTarget.id);
+      await revokeShare.mutateAsync({ id: report.id, shareId: revokeTarget.id });
       toast({ type: 'success', message: 'Link revoked — it stops working immediately.' });
       if (created?.id === revokeTarget.id) setCreated(null);
       setRevokeTarget(null);
-      await load();
-      onChanged?.();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to revoke link.' });
-    } finally {
-      setRevoking(false);
     }
   }
 
@@ -150,7 +135,14 @@ export function ShareReportModal({ report, onClose, onChanged }: Props): ReactEl
 
         <h4 className="text-sm font-semibold text-text-primary mt-5">Links ({shares.length})</h4>
         <div className="flex flex-col gap-2 mt-5">
-          {!shares.length && <p className="text-xs text-text-secondary mb-3">No links yet.</p>}
+          {sharesQuery.isPending && !!reportId ? (
+            <p className="text-xs text-text-secondary mb-3">Loading links…</p>
+          ) : sharesQuery.isError ? (
+            <div className="flex items-center gap-3 mb-3">
+              <p className="text-xs text-text-secondary flex-1">{sharesQuery.error.message}</p>
+              <Button size="sm" variant="outline" onClick={() => void sharesQuery.refetch()}>Try again</Button>
+            </div>
+          ) : !shares.length && <p className="text-xs text-text-secondary mb-3">No links yet.</p>}
           {shares.map((s) => (
             <div key={s.id} className={cn('grid grid-cols-[1fr_auto] gap-y-2 gap-x-3 items-center p-3 border border-border-default rounded-md', s.status !== 'active' && 'opacity-60')}>
               <div>

@@ -14,17 +14,15 @@ import { StepIndicator } from '@/components/shared/StepIndicator.js';
 import type { Step } from '@/components/shared/StepIndicator.js';
 import { EmptyState } from '@/components/shared/EmptyState.js';
 import { useToast } from '@/hooks/useToast.js';
-import { departmentsApi } from '@/api/departments.js';
-import { usersApi } from '@/api/users.js';
-import { utilitiesApi } from '@/api/utilities.js';
-import type { Utility, Department } from '@/types/index.js';
+import { useCreateDepartment, useDepartments } from '@/queries/departments';
+import { useUsers } from '@/queries/users';
+import { useUtilities } from '@/queries/utilities';
 import { createDepartmentSchema } from '../schemas.js';
 import type { CreateDepartmentFormData } from '../schemas.js';
 
 interface CreateDepartmentModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess?: () => void;
 }
 
 const PRIORITY_OPTIONS = [
@@ -66,45 +64,29 @@ const STEP_FIELDS: (keyof CreateDepartmentFormData)[][] = [
 
 const LAST_STEP = STEPS.length - 1;
 
-interface LookupData {
-  activeUtilities: Utility[];
-  departments: Department[];
-  deptHeadOptions: { value: string; label: string }[];
-}
-const INITIAL_LOOKUPS: LookupData = { activeUtilities: [], departments: [], deptHeadOptions: [] };
-
 interface WizardState {
   currentStep: number;
   maxStepReached: number;
 }
 const INITIAL_WIZARD: WizardState = { currentStep: 0, maxStepReached: 0 };
 
-export function CreateDepartmentModal({ isOpen, onClose, onSuccess }: CreateDepartmentModalProps): ReactElement {
+export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModalProps): ReactElement {
   const { toast } = useToast();
-  const [lookups, setLookups] = useState<LookupData>(INITIAL_LOOKUPS);
-  const { activeUtilities, departments, deptHeadOptions } = lookups;
+  const createDepartment = useCreateDepartment();
+  // Lookups load only while the modal is open.
+  const deptHeads = useUsers({ role: 'dept_head', limit: 200 }, { enabled: isOpen }).data?.data ?? [];
+  // Root admins can head a department too.
+  const rootAdmins = useUsers({ role: 'root_admin', limit: 200 }, { enabled: isOpen }).data?.data ?? [];
+  const activeUtilities = useUtilities({ status: 'active' }, { enabled: isOpen }).data?.data ?? [];
+  const departments = useDepartments({ limit: 100 }, { enabled: isOpen }).data?.data ?? [];
+  const deptHeadOptions = [...deptHeads, ...rootAdmins.filter((a) => !deptHeads.some((h) => h.id === a.id))].map((u) => ({
+    value: u.id,
+    label: u.name,
+  }));
 
   const [wizard, setWizard] = useState<WizardState>(INITIAL_WIZARD);
   const { currentStep, maxStepReached } = wizard;
 
-  useEffect(() => {
-    if (!isOpen) return;
-    void usersApi.list({ role: 'dept_head', limit: 200 }).then((res) => {
-      setLookups((l) => ({ ...l, deptHeadOptions: res.data.map((u) => ({ value: u.id, label: u.name })) }));
-    });
-    // Also fetch root_admins separately and merge
-    void usersApi.list({ role: 'root_admin', limit: 200 }).then((res) => {
-      setLookups((l) => {
-        const existingIds = new Set(l.deptHeadOptions.map((o) => o.value));
-        const extra = res.data
-          .filter((u) => !existingIds.has(u.id))
-          .map((u) => ({ value: u.id, label: u.name }));
-        return { ...l, deptHeadOptions: [...l.deptHeadOptions, ...extra] };
-      });
-    });
-    void utilitiesApi.list({ status: 'active' }).then((res) => setLookups((l) => ({ ...l, activeUtilities: res.data })));
-    void departmentsApi.list({ limit: 500 }).then((res) => setLookups((l) => ({ ...l, departments: res.data })));
-  }, [isOpen]);
 
   const departmentNameById = new Map(departments.map((d) => [d.id, d.name]));
 
@@ -185,7 +167,7 @@ export function CreateDepartmentModal({ isOpen, onClose, onSuccess }: CreateDepa
 
   async function onSubmit(data: CreateDepartmentFormData): Promise<void> {
     try {
-      await departmentsApi.create({
+      await createDepartment.mutateAsync({
         name: data.name,
         slug: data.slug,
         description: data.description,
@@ -210,8 +192,7 @@ export function CreateDepartmentModal({ isOpen, onClose, onSuccess }: CreateDepa
       toast({ type: 'success', message: 'Department created successfully' });
       reset();
       resetWizard();
-      if (onSuccess) onSuccess();
-      else onClose();
+      onClose();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create department';
       toast({ type: 'error', message });

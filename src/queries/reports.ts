@@ -23,6 +23,9 @@ export function useSharedReport(token: string | undefined) {
     queryFn: () => reportsApi.viewShared(token!),
     enabled: !!token,
     retry: false,
+    // Each fetch counts as a view of the link; don't count focus changes as views.
+    refetchOnWindowFocus: false,
+    staleTime: Infinity,
   });
 }
 
