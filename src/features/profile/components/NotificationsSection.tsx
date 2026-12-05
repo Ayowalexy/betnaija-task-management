@@ -1,33 +1,53 @@
 import { useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
-import { Mail, MessageSquare, MessageCircle, Save } from 'lucide-react';
+import { Mail, MessageSquare, MessageCircle, Save, Smartphone } from 'lucide-react';
 import type { User } from '@/types/index';
 import { Button, Switch } from '@/components/ui/index';
 import { useAuthStore } from '@/store/authStore';
-import { useUserStore } from '@/store/userStore';
 import { useToast } from '@/hooks/useToast';
+import { profileApi } from '@/api/profile';
 import { SettingsSection } from './SettingsSection';
 
-type Channel = keyof User['notificationPrefs'];
+type Channel = 'email' | 'teams' | 'whatsapp' | 'sms';
+type Prefs = Record<Channel, boolean>;
 
 const CHANNELS: { key: Channel; label: string; description: string; icon: ReactNode; tone: string }[] = [
   { key: 'email', label: 'Email', description: 'Ticket assignments, SLA warnings and replies, sent to your inbox.', icon: <Mail size={18} />, tone: 'bg-info-bg text-info' },
   { key: 'teams', label: 'Microsoft Teams', description: 'Posts in your department’s Teams channel.', icon: <MessageSquare size={18} />, tone: 'bg-primary-subtle text-primary' },
   { key: 'whatsapp', label: 'WhatsApp', description: 'Urgent alerts only — escalations and SLA breaches.', icon: <MessageCircle size={18} />, tone: 'bg-success-bg text-success' },
+  { key: 'sms', label: 'SMS', description: 'Text messages for urgent alerts when you are away from your desk.', icon: <Smartphone size={18} />, tone: 'bg-warning-bg text-warning-text' },
 ];
+
+const PHONE_CHANNELS: Channel[] = ['whatsapp', 'sms'];
+
+function toPrefs(p: User['notificationPrefs']): Prefs {
+  return { email: p.email, teams: p.teams, whatsapp: p.whatsapp, sms: p.sms ?? false };
+}
 
 export function NotificationsSection({ user }: { user: User }): ReactElement {
   const { toast } = useToast();
   const updateCurrentUser = useAuthStore((s) => s.updateCurrentUser);
-  const updateUser = useUserStore((s) => s.updateUser);
-  const [prefs, setPrefs] = useState(user.notificationPrefs);
-  const dirty = CHANNELS.some((c) => prefs[c.key] !== user.notificationPrefs[c.key]);
+  const [saved, setSaved] = useState<Prefs>(() => toPrefs(user.notificationPrefs));
+  const [prefs, setPrefs] = useState<Prefs>(saved);
+  const [saving, setSaving] = useState(false);
+  const dirty = CHANNELS.some((c) => prefs[c.key] !== saved[c.key]);
   const enabled = CHANNELS.filter((c) => prefs[c.key]).length;
+  const needsPhone = !user.phoneNumber && PHONE_CHANNELS.some((k) => prefs[k]);
 
-  function save() {
-    updateCurrentUser({ notificationPrefs: prefs });
-    updateUser(user.id, { notificationPrefs: prefs });
-    toast({ type: 'success', message: 'Notification preferences saved.' });
+  async function save() {
+    setSaving(true);
+    try {
+      const updated = await profileApi.update({ notificationPrefs: prefs });
+      const next = toPrefs(updated.notificationPrefs);
+      updateCurrentUser({ notificationPrefs: updated.notificationPrefs });
+      setSaved(next);
+      setPrefs(next);
+      toast({ type: 'success', message: 'Notification preferences saved.' });
+    } catch (err) {
+      toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to save notification preferences.' });
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -37,7 +57,7 @@ export function NotificationsSection({ user }: { user: User }): ReactElement {
       footer={
         <>
           <span className="mr-auto text-xs text-text-tertiary">{enabled} of {CHANNELS.length} channels on</span>
-          <Button size="sm" leftIcon={<Save size={14} />} onClick={save} disabled={!dirty}>
+          <Button size="sm" leftIcon={<Save size={14} />} onClick={() => void save()} disabled={!dirty} loading={saving}>
             Save preferences
           </Button>
         </>
@@ -55,6 +75,11 @@ export function NotificationsSection({ user }: { user: User }): ReactElement {
           </li>
         ))}
       </ul>
+      {needsPhone && (
+        <p className="mt-4 rounded-md bg-warning-bg px-3 py-2 text-xs text-warning-text">
+          Add a phone number under Personal info so WhatsApp and SMS alerts can reach you.
+        </p>
+      )}
     </SettingsSection>
   );
 }

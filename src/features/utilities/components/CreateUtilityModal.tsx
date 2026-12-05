@@ -78,7 +78,8 @@ export function CreateUtilityModal({ isOpen, onClose, onSuccess }: CreateUtility
       });
       toast({ type: 'success', message: 'Utility created successfully' });
       reset();
-      onSuccess ? onSuccess() : onClose();
+      if (onSuccess) onSuccess();
+      else onClose();
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to create utility';
       toast({ type: 'error', message });

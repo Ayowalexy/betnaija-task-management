@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
-import { Button, Modal, Select } from '@/components/ui/index.js';
-import { useUIStore } from '@/store/uiStore';
-import { usersApi } from '@/services/users';
-import type { Department, User, UserRole } from '@/types/index.js';
+import { Button, Modal, Select } from '@/components/ui/index';
+import { useToast } from '@/hooks/useToast';
+import { usersApi } from '@/api/users';
+import type { Department, User, UserRole } from '@/types/index';
 import { DEPARTMENTLESS_ROLES, ROLE_LABELS } from '@/lib/roles';
 
 interface Props {
@@ -15,7 +15,7 @@ interface Props {
 
 /** Change a user's role and department — e.g. promote someone to Insights Analyst. */
 export function EditUserAccessModal({ user, departments, onClose, onSaved }: Props): ReactElement | null {
-  const addToast = useUIStore((s) => s.addToast);
+  const { toast } = useToast();
   const [role, setRole] = useState<UserRole>('team_member');
   const [departmentId, setDepartmentId] = useState('');
   const [saving, setSaving] = useState(false);
@@ -39,11 +39,11 @@ export function EditUserAccessModal({ user, departments, onClose, onSaved }: Pro
         role,
         departmentId: departmentless ? null : departmentId,
       });
-      addToast({ type: 'success', message: `${user.name} is now ${ROLE_LABELS[role]}.` });
+      toast({ type: 'success', message: `${user.name} is now ${ROLE_LABELS[role]}.` });
       onSaved();
       onClose();
     } catch (err) {
-      addToast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to update user' });
+      toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to update user' });
     } finally {
       setSaving(false);
     }
@@ -69,6 +69,11 @@ export function EditUserAccessModal({ user, departments, onClose, onSaved }: Pro
           value={role}
           onChange={(e) => setRole(e.target.value as UserRole)}
         />
+        {user.role === 'dept_head' && role !== 'dept_head' && (
+          <p className="rounded-md bg-warning-bg px-3 py-2 text-xs text-warning-text">
+            {user.name} will stop being head of their department. Pick a new head on the department page.
+          </p>
+        )}
         <Select
           label="Department"
           placeholder={departmentless ? 'Not applicable — organisation-wide role' : 'Select a department'}
