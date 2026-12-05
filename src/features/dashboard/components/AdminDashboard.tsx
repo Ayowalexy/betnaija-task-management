@@ -1,15 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Ticket, AlertCircle, Clock, Activity, Download } from 'lucide-react';
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
   BarChart, Bar, PieChart, Pie, Cell, Legend,
 } from 'recharts';
-import { ticketsApi } from '@/api/tickets';
-import { analyticsApi } from '@/api/analytics';
+import { useTickets } from '@/queries/tickets';
+import { useAnalytics } from '@/queries/insights';
 import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Button, Modal } from '@/components/ui/index';
-import type { Ticket as TicketType, AnalyticsData } from '@/types/index';
+import type { Ticket as TicketType } from '@/types/index';
 import { StatCard } from './StatCard';
 
 // Every status except the two terminal ones — "still needs attention".
@@ -22,28 +22,34 @@ export function AdminDashboard() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
 
-  const [dueThisWeek, setDueThisWeek] = useState<TicketType[]>([]);
-  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  // Start of this week (local Sunday 00:00), fixed for the life of the page so the key is stable.
+  const [weekStart] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - d.getDay());
+    d.setHours(0, 0, 0, 0);
+    return d.toISOString();
+  });
+  const dueQuery = useTickets({ dateFrom: weekStart, statuses: NON_TERMINAL_STATUSES, limit: 5 });
+  // Exact, all-time counts from list totals. /analytics only covers tickets created in the last
+  // ~6 months and is cached server-side for a minute, so it feeds the charts and SLA card only.
+  const allQuery = useTickets({ limit: 1 });
+  const openQuery = useTickets({ statuses: ['open'], limit: 1 });
+  const progressQuery = useTickets({ statuses: ['in_progress'], limit: 1 });
+  const analyticsQuery = useAnalytics();
+  const queries = [dueQuery, allQuery, openQuery, progressQuery, analyticsQuery];
+  const dueThisWeek = dueQuery.data?.data ?? [];
+  const analytics = analyticsQuery.data ?? null;
+  const loading = queries.some((q) => q.isPending);
+  const failed = queries.filter((q) => q.isError && !q.data);
+  const loadError = failed.length > 0;
 
-  useEffect(() => {
-    const thisWeekStart = new Date();
-    thisWeekStart.setDate(thisWeekStart.getDate() - thisWeekStart.getDay());
-    thisWeekStart.setHours(0, 0, 0, 0);
+  function retry() {
+    failed.forEach((q) => void q.refetch());
+  }
 
-    Promise.all([
-      ticketsApi.list({ dateFrom: thisWeekStart.toISOString(), statuses: NON_TERMINAL_STATUSES, limit: 5 }),
-      analyticsApi.get(),
-    ]).then(([dueThisWeekRes, analyticsRes]) => {
-      setDueThisWeek(dueThisWeekRes.data);
-      setAnalytics(analyticsRes);
-    }).catch(() => setLoadError(true)).finally(() => setLoading(false));
-  }, []);
-
-  const total = analytics?.summary?.totalTickets ?? 0;
-  const open = analytics?.ticketsByStatus.find((s) => s.label === 'open')?.value ?? 0;
-  const inProgress = analytics?.ticketsByStatus.find((s) => s.label === 'in_progress')?.value ?? 0;
+  const total = allQuery.data?.total ?? 0;
+  const open = openQuery.data?.total ?? 0;
+  const inProgress = progressQuery.data?.total ?? 0;
   const breached = analytics?.summary?.currentlyBreached ?? 0;
   const overdue = analytics?.recentBreaches.slice(0, 5) ?? [];
 
@@ -58,10 +64,23 @@ export function AdminDashboard() {
       })()
     : null;
 
-  if (loading || loadError) {
+  if (loadError) {
     return (
       <PageWrapper title="Admin Dashboard" subtitle="System-wide overview">
-        <p className="p-8 text-sm text-text-secondary">{loadError ? "Couldn't load the dashboard. Refresh to try again." : 'Loading…'}</p>
+        <div className="flex flex-col items-start gap-3 p-8">
+          <p className="m-0 text-sm text-text-secondary">
+            Couldn&apos;t load the dashboard. {failed[0]?.error?.message}
+          </p>
+          <Button variant="secondary" size="sm" onClick={retry}>Try again</Button>
+        </div>
+      </PageWrapper>
+    );
+  }
+
+  if (loading) {
+    return (
+      <PageWrapper title="Admin Dashboard" subtitle="System-wide overview">
+        <p className="p-8 text-sm text-text-secondary">Loading…</p>
       </PageWrapper>
     );
   }

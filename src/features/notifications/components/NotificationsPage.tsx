@@ -1,5 +1,5 @@
 import { cn } from '@/lib/cn';
-import { useCallback, useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
@@ -8,7 +8,8 @@ import {
   CreditCard, TrendingUp, ArrowRightLeft, XCircle, ClipboardList,
 } from 'lucide-react';
 import type { Notification, NotificationType } from '@/types/index';
-import { notificationsApi } from '@/api/notifications';
+import { useNotificationList } from '@/queries/notifications';
+import { useMarkNotificationsRead } from '../hooks/useMarkNotificationsRead';
 import { useToast } from '@/hooks/useToast';
 import { Button, Pagination, Tabs } from '@/components/ui/index';
 import { PageWrapper } from '@/components/layout/PageWrapper';
@@ -16,6 +17,7 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 type FilterTab = 'all' | 'unread' | 'tickets' | 'sla';
 const FILTER_TABS: FilterTab[] = ['all', 'unread', 'tickets', 'sla'];
 const PAGE_SIZE = 10;
+const ALL_COUNT_PARAMS = { page: 1, limit: 1 };
 
 const TICKET_TYPES: NotificationType[] = [
   'ticket_assigned', 'ticket_accepted', 'ticket_rejected', 'new_ticket',
@@ -65,34 +67,16 @@ export function NotificationsPage(): ReactElement {
   const activeTab: FilterTab = rawTab && FILTER_TABS.includes(rawTab as FilterTab) ? (rawTab as FilterTab) : 'all';
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
 
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [total, setTotal] = useState(0);
-  const [allCount, setAllCount] = useState(0);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const params = useMemo(() => ({ ...tabQuery(activeTab), page, limit: PAGE_SIZE }), [activeTab, page]);
+  const { data, isPending, isFetching, isError, error, refetch } = useNotificationList(params);
+  // The unfiltered total for the "All" tab's count (one cheap request, shared across tabs).
+  const allQuery = useNotificationList(ALL_COUNT_PARAMS);
+  const { markRead, markAllRead, isMarkingAll } = useMarkNotificationsRead();
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await notificationsApi.list({ ...tabQuery(activeTab), page, limit: PAGE_SIZE });
-      setNotifications(res.data);
-      setTotal(res.total);
-      setUnreadCount(res.unreadCount);
-      if (activeTab === 'all') setAllCount(res.total);
-      else {
-        const all = await notificationsApi.list({ page: 1, limit: 1 });
-        setAllCount(all.total);
-      }
-    } catch {
-      toast({ type: 'error', message: 'Failed to load notifications' });
-    } finally {
-      setLoading(false);
-    }
-  }, [activeTab, page, toast]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const notifications = data?.data ?? [];
+  const total = data?.total ?? 0;
+  const unreadCount = data?.unreadCount ?? allQuery.data?.unreadCount ?? 0;
+  const allCount = activeTab === 'all' && data ? data.total : (allQuery.data?.total ?? 0);
 
   function update(next: { tab?: FilterTab; page?: number }): void {
     setSearchParams((prev) => {
@@ -105,26 +89,16 @@ export function NotificationsPage(): ReactElement {
 
   async function handleMarkAll(): Promise<void> {
     try {
-      await notificationsApi.markAllRead();
-      window.dispatchEvent(new Event('flowdesk:notifications-changed'));
-      await load();
+      await markAllRead();
       toast({ type: 'success', message: 'All notifications marked as read' });
-    } catch {
-      toast({ type: 'error', message: 'Failed to mark all as read' });
+    } catch (err) {
+      toast({ type: 'error', message: err instanceof Error && err.message ? err.message : 'Failed to mark all as read' });
     }
   }
 
-  async function handleClick(notif: Notification): Promise<void> {
-    if (!notif.isRead) {
-      try {
-        await notificationsApi.markRead(notif.id);
-        setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n)));
-        setUnreadCount((c) => Math.max(0, c - 1));
-        window.dispatchEvent(new Event('flowdesk:notifications-changed'));
-      } catch {
-        // best-effort
-      }
-    }
+  function handleClick(notif: Notification): void {
+    // Best-effort: the badge updates at once; a failure rolls the cache back.
+    markRead(notif).catch(() => {});
     if (notif.ticketId) navigate(`/tickets/${notif.ticketId}`);
     else if (notif.utilityRequestId) navigate(`/utility-requests/${notif.utilityRequestId}`);
   }
@@ -142,7 +116,7 @@ export function NotificationsPage(): ReactElement {
       title="Notifications"
       subtitle="Stay updated on tickets, SLA alerts, and team activity"
       actions={
-        <Button variant="outline" size="sm" onClick={handleMarkAll} disabled={unreadCount === 0}>
+        <Button variant="outline" size="sm" onClick={() => void handleMarkAll()} loading={isMarkingAll} disabled={unreadCount === 0}>
           Mark all as read
         </Button>
       }
@@ -154,9 +128,14 @@ export function NotificationsPage(): ReactElement {
         )}
       </div>
 
-      {loading && notifications.length === 0 ? (
+      {isPending ? (
         <div className="flex flex-col items-center justify-center py-16 px-4 gap-3">
           <p className="text-sm text-text-tertiary m-0">Loading notifications…</p>
+        </div>
+      ) : isError && !data ? (
+        <div className="flex flex-col items-center justify-center py-16 px-4 gap-3">
+          <p className="text-sm text-text-secondary m-0">{error.message || 'Failed to load notifications'}</p>
+          <Button variant="secondary" size="sm" onClick={() => void refetch()}>Try again</Button>
         </div>
       ) : notifications.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 px-4 gap-3">
@@ -166,7 +145,7 @@ export function NotificationsPage(): ReactElement {
         </div>
       ) : (
         <>
-          <div className={cn('flex flex-col gap-2 transition-opacity', loading && 'opacity-60')}>
+          <div className={cn('flex flex-col gap-2 transition-opacity', isFetching && 'opacity-60')}>
             {notifications.map((n) => {
               const cfg = getIconConfig(n.type);
               return (

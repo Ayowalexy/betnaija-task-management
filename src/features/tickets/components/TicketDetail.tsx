@@ -9,7 +9,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useAuthStore } from '@/store/authStore';
 import { useModal } from '@/hooks/useModal';
 import { useToast } from '@/hooks/useToast';
-import { ticketsApi } from '@/api/tickets';
+import { useChangeTicketStatus, useRejectTicket, useUpdateTicket } from '@/queries/tickets';
 import { useTicketActions } from '../hooks/useTicketActions';
 import { STATUS_TRANSITIONS } from '../types';
 import { TicketStatusBadge } from './TicketStatusBadge';
@@ -45,10 +45,9 @@ const statusLabel = (s: string) => s.replace('_', ' ');
 
 interface TicketDetailProps {
   ticket: Ticket;
-  onRefresh: () => void;
 }
 
-export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
+export function TicketDetail({ ticket }: TicketDetailProps) {
   const navigate = useNavigate();
   const currentUser = useAuthStore((s) => s.currentUser);
   const { toast } = useToast();
@@ -56,10 +55,13 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
   const transferModal = useModal();
   const paymentModal = useModal();
   const rejectModal = useModal();
-  const [titleEdit, setTitleEdit] = useState({ editing: false, draft: '', saving: false });
+  const changeStatus = useChangeTicketStatus();
+  const rejectTicket = useRejectTicket();
+  const updateTicket = useUpdateTicket();
+  const [titleEdit, setTitleEdit] = useState({ editing: false, draft: '' });
   const [pending, setPending] = useState<{ action: TicketAction; note: string; submitting: boolean } | null>(null);
-  const [statusChange, setStatusChange] = useState<{ to: SimpleStatus; submitting: boolean } | null>(null);
-  const [reject, setReject] = useState({ note: '', submitting: false });
+  const [statusChange, setStatusChange] = useState<SimpleStatus | null>(null);
+  const [rejectNote, setRejectNote] = useState('');
 
   // ── Permissions: mirror assertCapability / STATUS_TRANSITIONS / reject() in tickets.service.ts ──
   const role = currentUser?.role;
@@ -95,21 +97,22 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
     else if (next === 'resolved') ask('resolve');
     else if (next === 'escalated') ask('escalate');
     else if (next === 'closed') ask('close');
-    else if (isSimpleStatus(next)) setStatusChange({ to: next, submitting: false });
+    else if (isSimpleStatus(next)) setStatusChange(next);
   }
 
-  async function confirmStatusChange() {
+  function confirmStatusChange() {
     if (!statusChange) return;
-    setStatusChange((s) => (s ? { ...s, submitting: true } : s));
-    try {
-      await ticketsApi.changeStatus(ticket.id, statusChange.to);
-      toast({ type: 'success', message: `Status changed to ${statusLabel(statusChange.to)}.` });
-      setStatusChange(null);
-      onRefresh();
-    } catch (err) {
-      toast({ type: 'error', message: err instanceof Error && err.message ? err.message : 'Failed to change status.' });
-      setStatusChange((s) => (s ? { ...s, submitting: false } : s));
-    }
+    const to = statusChange;
+    changeStatus.mutate(
+      { id: ticket.id, status: to },
+      {
+        onSuccess: () => {
+          toast({ type: 'success', message: `Status changed to ${statusLabel(to)}.` });
+          setStatusChange(null);
+        },
+        onError: (err) => toast({ type: 'error', message: err.message || 'Failed to change status.' }),
+      },
+    );
   }
 
   // ── Confirmed actions (TICKET_ACTION_COPY) ──
@@ -121,62 +124,62 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
     if (!pending) return;
     const note = pending.note.trim() || undefined;
     setPending((p) => (p ? { ...p, submitting: true } : p));
-    // The hooks toast success/failure themselves and only refresh on success.
-    if (pending.action === 'accept') await acceptTicket(ticket.id, onRefresh);
-    if (pending.action === 'resolve') await resolveTicket(ticket.id, note, onRefresh);
-    if (pending.action === 'escalate') await escalateTicket(ticket.id, note, onRefresh);
-    if (pending.action === 'close') await closeTicket(ticket.id, onRefresh);
+    // The actions toast success/failure themselves; the mutations refresh the ticket and lists.
+    if (pending.action === 'accept') await acceptTicket(ticket.id);
+    if (pending.action === 'resolve') await resolveTicket(ticket.id, note);
+    if (pending.action === 'escalate') await escalateTicket(ticket.id, note);
+    if (pending.action === 'close') await closeTicket(ticket.id);
     setPending(null);
   }
 
   // ── Rejection ──
   function closeReject() {
-    if (reject.submitting) return;
+    if (rejectTicket.isPending) return;
     rejectModal.close();
-    setReject({ note: '', submitting: false });
+    setRejectNote('');
   }
 
-  async function handleReject() {
-    const note = reject.note.trim();
+  function handleReject() {
+    const note = rejectNote.trim();
     if (note.length < MIN_REJECT_REASON) return;
-    setReject((s) => ({ ...s, submitting: true }));
-    try {
-      await ticketsApi.reject(ticket.id, note);
-      toast({ type: 'success', message: 'Ticket rejected. The requestor has been notified.' });
-      rejectModal.close();
-      setReject({ note: '', submitting: false });
-      onRefresh();
-    } catch (err) {
-      toast({ type: 'error', message: err instanceof Error && err.message ? err.message : 'Failed to reject ticket.' });
-      setReject((s) => ({ ...s, submitting: false }));
-    }
+    rejectTicket.mutate(
+      { id: ticket.id, note },
+      {
+        onSuccess: () => {
+          toast({ type: 'success', message: 'Ticket rejected. The requestor has been notified.' });
+          rejectModal.close();
+          setRejectNote('');
+        },
+        onError: (err) => toast({ type: 'error', message: err.message || 'Failed to reject ticket.' }),
+      },
+    );
   }
 
   // ── Title ──
   function startEditTitle() {
-    setTitleEdit({ editing: true, draft: ticket.title, saving: false });
+    setTitleEdit({ editing: true, draft: ticket.title });
   }
 
   function cancelEditTitle() {
     setTitleEdit((s) => ({ ...s, editing: false }));
   }
 
-  async function saveTitle() {
+  function saveTitle() {
     const title = titleEdit.draft.trim();
     if (!title || title === ticket.title) {
       cancelEditTitle();
       return;
     }
-    setTitleEdit((s) => ({ ...s, saving: true }));
-    try {
-      await ticketsApi.update(ticket.id, { title });
-      toast({ type: 'success', message: 'Title updated.' });
-      setTitleEdit({ editing: false, draft: '', saving: false });
-      onRefresh();
-    } catch (err) {
-      toast({ type: 'error', message: err instanceof Error && err.message ? err.message : 'Failed to update title.' });
-      setTitleEdit((s) => ({ ...s, saving: false }));
-    }
+    updateTicket.mutate(
+      { id: ticket.id, updates: { title } },
+      {
+        onSuccess: () => {
+          toast({ type: 'success', message: 'Title updated.' });
+          setTitleEdit({ editing: false, draft: '' });
+        },
+        onError: (err) => toast({ type: 'error', message: err.message || 'Failed to update title.' }),
+      },
+    );
   }
 
   const requestor = ticket.requestor;
@@ -205,13 +208,13 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
                   className="flex-1 text-xl font-bold text-text-primary border border-border-focus rounded-md py-2 px-3 bg-bg-elevated shadow-(--shadow-focus) outline-none"
                   value={titleEdit.draft}
                   onChange={(e) => setTitleEdit((s) => ({ ...s, draft: e.target.value }))}
-                  disabled={titleEdit.saving}
+                  disabled={updateTicket.isPending}
                   autoFocus
                   aria-label="Ticket title"
-                  onKeyDown={(e) => { if (e.key === 'Enter') void saveTitle(); if (e.key === 'Escape') cancelEditTitle(); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') saveTitle(); if (e.key === 'Escape') cancelEditTitle(); }}
                 />
-                <button type="button" className={ICON_BTN} onClick={() => void saveTitle()} disabled={titleEdit.saving} aria-label="Save title"><Check size={14} /></button>
-                <button type="button" className={ICON_BTN} onClick={cancelEditTitle} disabled={titleEdit.saving} aria-label="Cancel edit"><X size={14} /></button>
+                <button type="button" className={ICON_BTN} onClick={saveTitle} disabled={updateTicket.isPending} aria-label="Save title"><Check size={14} /></button>
+                <button type="button" className={ICON_BTN} onClick={cancelEditTitle} disabled={updateTicket.isPending} aria-label="Cancel edit"><X size={14} /></button>
               </div>
             ) : (
               <>
@@ -343,7 +346,7 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
           </div>
 
           {/* Linked tickets */}
-          <LinkedTickets ticket={ticket} canEdit={canEditTitle} onChanged={onRefresh} />
+          <LinkedTickets ticket={ticket} canEdit={canEditTitle} />
 
           {/* Transfer history */}
           {ticket.transferHistory.length > 0 && (
@@ -407,7 +410,7 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
 
         {/* Right Panel */}
         <div className="bg-bg-elevated border border-border-default rounded-lg p-5 h-[calc(100vh_-_220px)] min-h-125 sticky top-6 overflow-hidden flex flex-col">
-          <CommentThread ticketId={ticket.id} comments={ticket.comments} onRefresh={onRefresh} />
+          <CommentThread ticketId={ticket.id} comments={ticket.comments} />
         </div>
       </div>
 
@@ -421,7 +424,6 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
         isOpen={paymentModal.isOpen}
         onClose={paymentModal.close}
         ticketId={ticket.id}
-        onCreated={onRefresh}
       />
       {pending && pendingCopy && (
         <ConfirmDialog
@@ -448,11 +450,11 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
       )}
       <ConfirmDialog
         isOpen={!!statusChange}
-        onClose={() => !statusChange?.submitting && setStatusChange(null)}
-        onConfirm={() => void confirmStatusChange()}
-        loading={statusChange?.submitting}
+        onClose={() => !changeStatus.isPending && setStatusChange(null)}
+        onConfirm={confirmStatusChange}
+        loading={changeStatus.isPending}
         title="Change ticket status?"
-        description={`Move this ticket from “${statusLabel(ticket.status)}” to “${statusChange ? statusLabel(statusChange.to) : ''}”. The requestor and assignee will see the new status.`}
+        description={`Move this ticket from “${statusLabel(ticket.status)}” to “${statusChange ? statusLabel(statusChange) : ''}”. The requestor and assignee will see the new status.`}
         confirmLabel="Change status"
       />
       <Modal
@@ -462,14 +464,14 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
         size="sm"
         footer={
           <>
-            <Button variant="secondary" onClick={closeReject} disabled={reject.submitting}>
+            <Button variant="secondary" onClick={closeReject} disabled={rejectTicket.isPending}>
               Cancel
             </Button>
             <Button
               variant="danger"
-              onClick={() => void handleReject()}
-              loading={reject.submitting}
-              disabled={reject.note.trim().length < MIN_REJECT_REASON}
+              onClick={handleReject}
+              loading={rejectTicket.isPending}
+              disabled={rejectNote.trim().length < MIN_REJECT_REASON}
             >
               Confirm Rejection
             </Button>
@@ -484,8 +486,8 @@ export function TicketDetail({ ticket, onRefresh }: TicketDetailProps) {
             className={NOTE_INPUT}
             placeholder="Reason for rejecting (at least 5 characters)…"
             aria-label="Rejection reason"
-            value={reject.note}
-            onChange={(e) => setReject((s) => ({ ...s, note: e.target.value }))}
+            value={rejectNote}
+            onChange={(e) => setRejectNote(e.target.value)}
             rows={4}
             autoFocus
           />

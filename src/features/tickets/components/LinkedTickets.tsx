@@ -1,5 +1,5 @@
 import { cn } from '@/lib/cn';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Link2, Plus, Search, Unlink } from 'lucide-react';
@@ -7,25 +7,24 @@ import { Button, Input, Modal } from '@/components/ui/index';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useToast } from '@/hooks/useToast';
-import { ticketsApi } from '@/api/tickets';
+import { useLinkTicket, useTickets, useUnlinkTicket } from '@/queries/tickets';
 import type { Ticket, LinkedTicket } from '@/types/index';
 import { TicketStatusBadge } from './TicketStatusBadge';
 
 interface Props {
   ticket: Ticket;
   canEdit: boolean;
-  onChanged: () => void;
 }
 
 const shortId = (id: string) => `#${id.slice(0, 8).toUpperCase()}`;
 
 /** Related-ticket links (duplicates, follow-ups, same root cause). Links are two-way. */
-export function LinkedTickets({ ticket, canEdit, onChanged }: Props): ReactElement | null {
+export function LinkedTickets({ ticket, canEdit }: Props): ReactElement | null {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [unlinkTarget, setUnlinkTarget] = useState<LinkedTicket | null>(null);
-  const [busy, setBusy] = useState(false);
+  const unlink = useUnlinkTicket();
 
   // GET /tickets/:id returns the linked tickets (both link directions) with their details.
   const linked: LinkedTicket[] = ticket.linkedTickets
@@ -33,19 +32,18 @@ export function LinkedTickets({ ticket, canEdit, onChanged }: Props): ReactEleme
 
   if (!linked.length && !canEdit) return null;
 
-  async function handleUnlink() {
+  function handleUnlink() {
     if (!unlinkTarget) return;
-    setBusy(true);
-    try {
-      await ticketsApi.unlink(ticket.id, unlinkTarget.id);
-      toast({ type: 'success', message: 'Tickets unlinked.' });
-      setUnlinkTarget(null);
-      onChanged();
-    } catch (err) {
-      toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to unlink.' });
-    } finally {
-      setBusy(false);
-    }
+    unlink.mutate(
+      { id: ticket.id, linkedTicketId: unlinkTarget.id },
+      {
+        onSuccess: () => {
+          toast({ type: 'success', message: 'Tickets unlinked.' });
+          setUnlinkTarget(null);
+        },
+        onError: (err) => toast({ type: 'error', message: err.message || 'Failed to unlink.' }),
+      },
+    );
   }
 
   return (
@@ -86,13 +84,12 @@ export function LinkedTickets({ ticket, canEdit, onChanged }: Props): ReactEleme
         ticket={ticket}
         excludeIds={[ticket.id, ...linked.map((l) => l.id)]}
         onClose={() => setPickerOpen(false)}
-        onLinked={onChanged}
       />
       <ConfirmDialog
         isOpen={!!unlinkTarget}
-        onClose={() => setUnlinkTarget(null)}
+        onClose={() => !unlink.isPending && setUnlinkTarget(null)}
         onConfirm={handleUnlink}
-        loading={busy}
+        loading={unlink.isPending}
         title="Unlink tickets?"
         description={`“${unlinkTarget?.title}” will no longer be linked to this ticket (the link is removed from both tickets).`}
         confirmLabel="Unlink"
@@ -107,54 +104,43 @@ interface PickerProps {
   ticket: Ticket;
   excludeIds: string[];
   onClose: () => void;
-  onLinked: () => void;
 }
 
-function LinkTicketModal({ isOpen, ticket, excludeIds, onClose, onLinked }: PickerProps): ReactElement {
+function LinkTicketModal({ isOpen, ticket, excludeIds, onClose }: PickerProps): ReactElement {
   const { toast } = useToast();
   const [query, setQuery] = useState('');
   const debounced = useDebounce(query, 300);
-  const [results, setResults] = useState<Ticket[]>([]);
-  const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<Ticket | null>(null);
-  const [saving, setSaving] = useState(false);
+  const link = useLinkTicket();
+  const saving = link.isPending;
   const excludeKey = excludeIds.join(',');
 
+  // Reset the picker each time it closes.
   useEffect(() => {
-    if (!isOpen) {
-      setQuery('');
-      setSelected(null);
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    ticketsApi
-      .list({ search: debounced.trim().replace(/^#/, "") || undefined, limit: 15 })
-      .then((res) => {
-        if (cancelled) return;
-        const exclude = new Set(excludeKey.split(','));
-        setResults(res.data.filter((t) => !exclude.has(t.id)));
-      })
-      .catch(() => !cancelled && setResults([]))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen, debounced, excludeKey]);
+    if (isOpen) return;
+    setQuery('');
+    setSelected(null);
+  }, [isOpen]);
 
-  async function handleLink() {
+  const search = debounced.trim().replace(/^#/, '') || undefined;
+  const { data, isPending: loading, isFetching } = useTickets({ search, limit: 15 }, { enabled: isOpen });
+  const results = useMemo(() => {
+    const exclude = new Set(excludeKey.split(','));
+    return (data?.data ?? []).filter((t) => !exclude.has(t.id));
+  }, [data, excludeKey]);
+
+  function handleLink() {
     if (!selected) return;
-    setSaving(true);
-    try {
-      await ticketsApi.link(ticket.id, selected.id);
-      toast({ type: 'success', message: `Linked to ${shortId(selected.id)}.` });
-      onLinked();
-      onClose();
-    } catch (err) {
-      toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to link tickets.' });
-    } finally {
-      setSaving(false);
-    }
+    link.mutate(
+      { id: ticket.id, linkedTicketId: selected.id },
+      {
+        onSuccess: () => {
+          toast({ type: 'success', message: `Linked to ${shortId(selected.id)}.` });
+          onClose();
+        },
+        onError: (err) => toast({ type: 'error', message: err.message || 'Failed to link tickets.' }),
+      },
+    );
   }
 
   return (
@@ -177,7 +163,7 @@ function LinkTicketModal({ isOpen, ticket, excludeIds, onClose, onLinked }: Pick
         onChange={(e) => setQuery(e.target.value)}
         autoFocus
       />
-      <ul className="list-none p-0 max-h-85 overflow-y-auto flex flex-col gap-1 mt-3" role="listbox" aria-label="Tickets">
+      <ul className={cn('list-none p-0 max-h-85 overflow-y-auto flex flex-col gap-1 mt-3 transition-opacity', isFetching && !loading && 'opacity-60')} role="listbox" aria-label="Tickets">
         {loading && !results.length && <li className="m-0 py-2 px-0 text-sm text-text-tertiary list-none">Searching…</li>}
         {!loading && !results.length && <li className="m-0 py-2 px-0 text-sm text-text-tertiary list-none">No tickets found.</li>}
         {results.map((t) => (

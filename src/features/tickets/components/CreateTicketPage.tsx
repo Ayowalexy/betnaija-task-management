@@ -9,8 +9,8 @@ import { Input, Textarea, Select, Button, Modal } from '@/components/ui/index';
 import { PageWrapper } from '@/components/layout/PageWrapper';
 import { useToast } from '@/hooks/useToast';
 import { useModal } from '@/hooks/useModal';
-import { departmentsApi } from '@/api/departments';
-import { ticketsApi } from '@/api/tickets';
+import { useDepartments } from '@/queries/departments';
+import { useCreateTicket } from '@/queries/tickets';
 import type { Department } from '@/types/index';
 import { createTicketSchema, OTHER_REQUEST_TYPE_ID } from '../schemas';
 import type { CreateTicketFormData } from '../schemas';
@@ -192,15 +192,12 @@ export function CreateTicketPage() {
   const { toast } = useToast();
   const previewModal = useModal();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [deptError, setDeptError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
-
-  useEffect(() => {
-    departmentsApi.list({ limit: 100 })
-      .then((res) => setDepartments(res.data))
-      .catch((err: unknown) => setDeptError(err instanceof Error && err.message ? err.message : 'Failed to load departments.'));
-  }, []);
+  const { data: deptPage, error: deptLoadError } = useDepartments({ limit: 100 });
+  const departments = useMemo(() => deptPage?.data ?? [], [deptPage]);
+  const deptError = deptLoadError ? deptLoadError.message || 'Failed to load departments.' : null;
+  // Files are uploaded as part of the create request; success refreshes lists and dashboards.
+  const createTicket = useCreateTicket();
 
   const {
     register,
@@ -272,7 +269,7 @@ export function CreateTicketPage() {
   async function onSubmit(data: CreateTicketFormData) {
     setSubmitError(null);
     try {
-      const created = await ticketsApi.create({
+      const created = await createTicket.mutateAsync({
         title: data.title.trim(),
         description: data.description.trim(),
         priority: data.priority,
