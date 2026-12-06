@@ -136,8 +136,9 @@ export const ticketsApi = {
     return apiGet<{ channelId: string }>(`/tickets/${ticketId}/chat-access`);
   },
 
-  logChatEvent: async (ticketId: string, note: string): Promise<void> => {
-    await apiPost(`/tickets/${ticketId}/chat-log`, { note });
+  /** A message event in the ticket's Stream conversation; 'commented' notifies the other participants. */
+  logChatEvent: async (ticketId: string, event: 'commented' | 'edited' | 'deleted', preview?: string): Promise<void> => {
+    await apiPost(`/tickets/${ticketId}/chat-log`, { event, preview: preview?.slice(0, 500) });
   },
 
   /** Latest comments / activity entries on tickets the caller can see (dashboards). */
