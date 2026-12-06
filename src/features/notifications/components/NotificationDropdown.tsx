@@ -1,8 +1,7 @@
-import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { Notification } from '../../../types/index';
-import { NOTIFICATIONS } from '../../../mocks/notifications';
 import { useAuthStore } from '../../../store/authStore';
+import { useMyNotifications, useNotificationStore } from '../../../store/notificationStore';
 import { NotificationItem } from './NotificationItem';
 
 interface NotificationDropdownProps {
@@ -14,22 +13,21 @@ export function NotificationDropdown({ isOpen, onClose }: NotificationDropdownPr
   const currentUser = useAuthStore((s) => s.currentUser);
   const navigate = useNavigate();
 
-  const [notifications, setNotifications] = useState<Notification[]>(() =>
-    NOTIFICATIONS.filter((n) => n.userId === currentUser?.id)
-  );
+  // The same feed as the badges and the notifications page (shared store).
+  const { notifications } = useMyNotifications();
+  const markRead = useNotificationStore((s) => s.markRead);
+  const markAllRead = useNotificationStore((s) => s.markAllRead);
 
   if (!isOpen || !currentUser) return null;
 
   const recent = notifications.slice(0, 10);
 
   function handleMarkAll() {
-    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    markAllRead(currentUser!.id);
   }
 
   function handleClick(notif: Notification) {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n))
-    );
+    markRead(notif.id);
     if (notif.ticketId) {
       navigate(`/tickets/${notif.ticketId}`);
     } else if (notif.utilityRequestId) {

@@ -26,7 +26,7 @@ import type { ReactNode, ReactElement } from 'react';
 import { formatRole } from '@/lib/roles';
 import { useAuthStore } from '../../store/authStore';
 import { useUIStore } from '../../store/uiStore';
-import { NOTIFICATIONS } from '../../mocks/notifications';
+import { useMyNotifications } from '../../store/notificationStore';
 import { CONVERSATIONS } from '../../mocks/chat';
 import logo from '../../assets/logo.png';
 
@@ -49,13 +49,7 @@ export function Sidebar(): ReactElement {
   const { sidebarCollapsed, sidebarMobileOpen, toggleSidebar, setSidebarMobileOpen } = useUIStore();
   const navigate = useNavigate();
 
-  // Unread notification count for current user
-  const unreadNotifs = useMemo(() => {
-    if (!currentUser) return 0;
-    return NOTIFICATIONS.filter(
-      (n) => n.userId === currentUser.id && !n.isRead,
-    ).length;
-  }, [currentUser]);
+  const { unreadCount: unreadNotifs } = useMyNotifications();
 
   // Unread chat count: messages in conversations where current user is a participant
   // and current user hasn't read the last message (not sent by them)

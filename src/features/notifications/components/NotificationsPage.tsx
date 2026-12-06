@@ -1,5 +1,5 @@
 import { cn } from '@/lib/cn';
-import { useState } from 'react';
+import { useMemo } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
@@ -8,8 +8,8 @@ import {
   CreditCard, TrendingUp, ArrowRightLeft, XCircle, ClipboardList,
 } from 'lucide-react';
 import type { Notification, NotificationType } from '../../../types/index.js';
-import { NOTIFICATIONS } from '../../../mocks/notifications.js';
 import { useAuthStore } from '../../../store/authStore.js';
+import { useMyNotifications, useNotificationStore } from '../../../store/notificationStore.js';
 import { useToast } from '../../../hooks/useToast.js';
 import { Button, Pagination, Tabs } from '../../../components/ui/index.js';
 import { PageWrapper } from '../../../components/layout/PageWrapper.js';
@@ -67,22 +67,19 @@ export function NotificationsPage(): ReactElement {
   const activeTab: FilterTab = rawTab && FILTER_TABS.includes(rawTab as FilterTab) ? (rawTab as FilterTab) : 'all';
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
 
-  const [notifications, setNotifications] = useState<Notification[]>(() =>
-    NOTIFICATIONS.filter((n) => n.userId === currentUser?.id)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-  );
-
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  // Shared with the sidebar/top-bar badges and the dropdown, so marking read updates them all at once.
+  const { notifications, unreadCount } = useMyNotifications();
+  const markRead = useNotificationStore((s) => s.markRead);
+  const markAllRead = useNotificationStore((s) => s.markAllRead);
 
   function handleMarkAll(): void {
-    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    if (!currentUser) return;
+    markAllRead(currentUser.id);
     toast({ type: 'success', message: 'All notifications marked as read' });
   }
 
   function handleClick(notif: Notification): void {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n))
-    );
+    markRead(notif.id);
     if (notif.ticketId) navigate(`/tickets/${notif.ticketId}`);
     else if (notif.utilityRequestId) navigate(`/utility-requests/${notif.utilityRequestId}`);
   }
@@ -96,7 +93,7 @@ export function NotificationsPage(): ReactElement {
     });
   }
 
-  const filtered = notifications.filter((n) => matchesTab(n, activeTab));
+  const filtered = useMemo(() => notifications.filter((n) => matchesTab(n, activeTab)), [notifications, activeTab]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const pageItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);

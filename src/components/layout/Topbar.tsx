@@ -1,11 +1,10 @@
-import { useMemo } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Menu, Bell } from 'lucide-react';
 import { UserMenu } from './UserMenu';
 import { useAuthStore } from '../../store/authStore';
 import { useUIStore } from '../../store/uiStore';
-import { NOTIFICATIONS } from '../../mocks/notifications';
+import { useMyNotifications } from '../../store/notificationStore';
 
 interface TopbarProps {
   title?: string;
@@ -16,12 +15,7 @@ export function Topbar({ title }: TopbarProps): ReactElement {
   const setSidebarMobileOpen = useUIStore((s) => s.setSidebarMobileOpen);
   const navigate = useNavigate();
 
-  const unreadNotifs = useMemo(() => {
-    if (!currentUser) return 0;
-    return NOTIFICATIONS.filter(
-      (n) => n.userId === currentUser.id && !n.isRead,
-    ).length;
-  }, [currentUser]);
+  const { unreadCount: unreadNotifs } = useMyNotifications();
 
   const displayTitle = title ?? document.title;
 
