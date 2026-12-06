@@ -1,81 +1,61 @@
-import { useState, useCallback, useMemo } from 'react';
-import { startOfWeek, endOfWeek, addWeeks, parseISO, isWithinInterval } from 'date-fns';
-import type { Shift } from '../../../types/index';
-import { useRosterStore } from '../../../store/rosterStore';
-import { getUserById } from '../../../mocks/users';
+import { useMemo } from 'react';
+import { startOfWeek, endOfWeek, startOfMonth, endOfMonth, format } from 'date-fns';
+import type { Shift } from '@/types/index';
+import { useRosterStore } from '@/store/rosterStore';
+import { useUserStore } from '@/store/userStore';
 import type { ShiftBlock } from '../types';
 
-interface UseRosterReturn {
-  shifts: Shift[];
-  weekStart: Date;
-  weekEnd: Date;
-  nextWeek: () => void;
-  prevWeek: () => void;
-  getWeekShifts: (date: Date) => Shift[];
-  addShift: (shift: Omit<Shift, 'id'>) => void;
-  deleteShift: (id: string) => void;
-  currentWeekShifts: ShiftBlock[];
+export type RosterView = 'week' | 'month';
+
+/** Roster dates are local calendar days — always format locally, never via toISOString(). */
+export const toYmd = (d: Date): string => format(d, 'yyyy-MM-dd');
+
+interface UseRosterOptions {
+  /** Department to show (dept heads, root admins). */
+  departmentId?: string;
+  /** One person's shifts across departments instead (team members' My Shifts). */
+  userId?: string;
+  view: RosterView;
+  /** Any day inside the week / month being shown. */
+  anchor: Date;
+  /** False while there's nothing to show yet (e.g. no department picked). */
+  enabled?: boolean;
 }
 
-/**
- * Mock roster for one week. Pass a departmentId for a department's roster (dept heads, root
- * admins), or `{ userId }` for one person's shifts across departments (team members' My Shifts).
- */
-export function useRoster(departmentId: string | null, opts: { userId?: string } = {}): UseRosterReturn {
-  const { userId } = opts;
+interface UseRosterReturn {
+  /** First and last day of the visible grid (whole weeks, Monday–Sunday). */
+  rangeStart: Date;
+  rangeEnd: Date;
+  blocks: ShiftBlock[];
+}
+
+const byDateTime = (a: Shift, b: Shift) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime);
+
+/** The visible roster range (a week, or the whole weeks covering a month) and its shifts, from the mock store. */
+export function useRoster({ departmentId, userId, view, anchor, enabled = true }: UseRosterOptions): UseRosterReturn {
   const shifts = useRosterStore((s) => s.shifts);
-  const storeAdd = useRosterStore((s) => s.addShift);
-  const storeDelete = useRosterStore((s) => s.deleteShift);
-  const [weekOffset, setWeekOffset] = useState(0);
+  const users = useUserStore((s) => s.users);
 
-  const baseDate = useMemo(() => {
-    const base = new Date(2026, 5, 26); // June 26 2026
-    return addWeeks(base, weekOffset);
-  }, [weekOffset]);
-
-  const weekStart = useMemo(
-    () => startOfWeek(baseDate, { weekStartsOn: 1 }),
-    [baseDate]
+  const rangeStart = useMemo(
+    () => startOfWeek(view === 'month' ? startOfMonth(anchor) : anchor, { weekStartsOn: 1 }),
+    [anchor, view],
   );
-  const weekEnd = useMemo(
-    () => endOfWeek(baseDate, { weekStartsOn: 1 }),
-    [baseDate]
+  const rangeEnd = useMemo(
+    () => endOfWeek(view === 'month' ? endOfMonth(anchor) : anchor, { weekStartsOn: 1 }),
+    [anchor, view],
   );
 
-  const getWeekShifts = useCallback(
-    (date: Date): Shift[] => {
-      const ws = startOfWeek(date, { weekStartsOn: 1 });
-      const we = endOfWeek(date, { weekStartsOn: 1 });
-      return shifts.filter((s) => {
-        const d = parseISO(s.date);
-        const mine = userId ? s.userId === userId : s.departmentId === departmentId;
-        return mine && isWithinInterval(d, { start: ws, end: we });
-      });
-    },
-    [shifts, departmentId, userId]
-  );
+  const blocks = useMemo<ShiftBlock[]>(() => {
+    if (!enabled) return [];
+    const from = toYmd(rangeStart);
+    const to = toYmd(rangeEnd);
+    return shifts
+      .filter((s) => s.date >= from && s.date <= to)
+      .filter((s) => (userId ? s.userId === userId : s.departmentId === departmentId))
+      .sort(byDateTime)
+      .map((shift) => ({ shift, user: users.find((u) => u.id === shift.userId) }))
+      .filter((b): b is ShiftBlock => !!b.user);
+  }, [enabled, shifts, users, rangeStart, rangeEnd, userId, departmentId]);
 
-  const currentWeekShifts = useMemo<ShiftBlock[]>(() => {
-    const weekShifts = getWeekShifts(baseDate);
-    return weekShifts
-      .map((shift) => {
-        const user = getUserById(shift.userId);
-        if (!user) return null;
-        return { shift, user };
-      })
-      .filter((s): s is ShiftBlock => s !== null);
-  }, [getWeekShifts, baseDate]);
-
-  const addShift = useCallback((shiftData: Omit<Shift, 'id'>) => {
-    storeAdd(shiftData);
-  }, [storeAdd]);
-
-  const deleteShift = useCallback((id: string) => {
-    storeDelete(id);
-  }, [storeDelete]);
-
-  const nextWeek = useCallback(() => setWeekOffset((o) => o + 1), []);
-  const prevWeek = useCallback(() => setWeekOffset((o) => o - 1), []);
-
-  return { shifts, weekStart, weekEnd, nextWeek, prevWeek, getWeekShifts, addShift, deleteShift, currentWeekShifts };
+  return { rangeStart, rangeEnd, blocks };
 }
