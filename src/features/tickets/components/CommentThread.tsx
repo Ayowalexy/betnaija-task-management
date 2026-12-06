@@ -56,13 +56,15 @@ interface CommentItemProps {
   currentUserId: string | null;
   isAdmin: boolean;
   isReply?: boolean;
+  /** The message this one replies to, shown as a quoted line (as in the live chat). */
+  quoted?: Comment | null;
   onReply: (comment: Comment) => void;
   onEdit: (id: string, content: string) => Promise<boolean>;
   onDelete: (id: string) => Promise<void>;
   onReact: (id: string, emoji: string) => Promise<void>;
 }
 
-function CommentItem({ comment, currentUserId, isAdmin, isReply = false, onReply, onEdit, onDelete, onReact }: CommentItemProps) {
+function CommentItem({ comment, currentUserId, isAdmin, isReply = false, quoted = null, onReply, onEdit, onDelete, onReact }: CommentItemProps) {
   const [showReactions, setShowReactions] = useState(false);
   const [edit, setEdit] = useState({ active: false, content: comment.content, saving: false });
   const [del, setDel] = useState({ confirming: false, deleting: false });
@@ -104,6 +106,12 @@ function CommentItem({ comment, currentUserId, isAdmin, isReply = false, onReply
             {comment.isEdited && <span className="text-text-disabled italic"> (edited)</span>}
           </span>
         </div>
+        {quoted && (
+          <div className="mb-1.5 flex items-start gap-1.5 rounded-sm border-l-2 border-border-strong bg-bg-subtle py-1 px-2 text-xs text-text-tertiary">
+            <CornerDownRight size={11} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 truncate"><span className="font-medium text-text-secondary">{authorName(quoted)}:</span> {quoted.content}</span>
+          </div>
+        )}
         {edit.active ? (
           <div className="flex flex-col gap-2">
             <textarea
@@ -353,9 +361,7 @@ interface CommentThreadProps {
   comments: Comment[];
 }
 
-type FeedItem =
-  | { kind: 'activity'; comment: Comment }
-  | { kind: 'comment'; comment: Comment; replies: Comment[] };
+type FeedItem = { kind: 'activity'; comment: Comment } | { kind: 'comment'; comment: Comment; quoted: Comment | null };
 
 export function CommentThread({ ticketId, comments }: CommentThreadProps) {
   const currentUser = useAuthStore((s) => s.currentUser);
@@ -369,34 +375,14 @@ export function CommentThread({ ticketId, comments }: CommentThreadProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const prevCountRef = useRef(0);
 
-  // Replies sit under the comment they answer (one level deep: a reply to a reply joins the
-  // same thread). Replies whose parent was deleted are shown in the main flow.
+  // One time-ordered feed, as in the live chat: a reply shows the message it answers as a quote.
   const feed = useMemo<FeedItem[]>(() => {
     const byId = new Map(comments.map((c) => [c.id, c]));
-    const rootOf = (c: Comment): string | null => {
-      let cur = c;
-      const seen = new Set<string>();
-      while (cur.replyToId && byId.has(cur.replyToId) && !seen.has(cur.id)) {
-        seen.add(cur.id);
-        cur = byId.get(cur.replyToId)!;
-      }
-      return cur.id === c.id ? null : cur.id;
-    };
-    const replies = new Map<string, Comment[]>();
-    const items: FeedItem[] = [];
-    for (const c of comments) {
-      if (c.isActivityEntry) {
-        items.push({ kind: 'activity', comment: c });
-        continue;
-      }
-      const root = rootOf(c);
-      if (root) {
-        replies.set(root, [...(replies.get(root) ?? []), c]);
-      } else {
-        items.push({ kind: 'comment', comment: c, replies: [] });
-      }
-    }
-    return items.map((item) => (item.kind === 'comment' ? { ...item, replies: replies.get(item.comment.id) ?? [] } : item));
+    return comments.map((c): FeedItem =>
+      c.isActivityEntry
+        ? { kind: 'activity', comment: c }
+        : { kind: 'comment', comment: c, quoted: c.replyToId ? byId.get(c.replyToId) ?? null : null },
+    );
   }, [comments]);
 
   // Keep the newest entry in view as the thread grows.
@@ -437,8 +423,8 @@ export function CommentThread({ ticketId, comments }: CommentThreadProps) {
         pushNotification({
           userId,
           type: 'new_comment',
-          title: 'New comment on your ticket',
-          message: `${currentUser.name} left a comment on ticket "${ticket.title}": "${snippet}"`,
+          title: 'New message on your ticket',
+          message: `${currentUser.name} wrote on ticket "${ticket.title}": "${snippet}"`,
           ticketId,
         }),
       );
@@ -481,19 +467,12 @@ export function CommentThread({ ticketId, comments }: CommentThreadProps) {
           item.kind === 'activity' ? (
             <ActivityEntry key={item.comment.id} comment={item.comment} />
           ) : (
-            <div key={item.comment.id} className="flex flex-col gap-3">
-              <CommentItem comment={item.comment} {...itemProps} />
-              {item.replies.length > 0 && (
-                <div className="flex flex-col gap-3 ml-11 pl-3 border-l-2 border-l-border-default">
-                  {item.replies.map((r) => (
-                    <CommentItem key={r.id} comment={r} isReply {...itemProps} />
-                  ))}
-                </div>
-              )}
-            </div>
+            <CommentItem key={item.comment.id} comment={item.comment} quoted={item.quoted} {...itemProps} />
           ),
         )}
       </div>
+      {/* Same reserved line as the live chat's "… is typing" (mock users never type). */}
+      <p className="m-0 -mt-2 h-4 text-xs italic text-text-tertiary invisible" aria-hidden="true" />
       <CommentInput replyTo={replyTo} onCancelReply={() => setReplyTo(null)} onSubmit={handleSubmit} />
     </div>
   );
