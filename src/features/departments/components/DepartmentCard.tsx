@@ -1,8 +1,8 @@
 import { cn } from '@/lib/cn';
 import type { ReactElement } from 'react';
-import type { Department } from '../../../types/index.js';
-import { Avatar } from '../../../components/ui/index.js';
-import { getUserById } from '../../../mocks/users.js';
+import type { Department } from '@/types/index';
+import { Avatar } from '@/components/ui/index';
+import { useUserStore } from '@/store/userStore';
 import { Building2, Users, Ticket } from 'lucide-react';
 
 interface DepartmentCardProps {
@@ -19,12 +19,13 @@ function formatSlaTime(ms: number): string {
 }
 
 export function DepartmentCard({ department, onClick }: DepartmentCardProps): ReactElement {
-  const head = getUserById(department.headId);
   const isRoster = department.routing === 'roster_based';
   const routingLabel = isRoster ? 'Roster-Based' : 'All-Notify';
   const iconClass = isRoster ? 'bg-[#f5f3ff] text-[#7c3aed]' : 'bg-[#eff6ff] text-[#2563eb]';
   const badgeClass = isRoster ? 'bg-[#f5f3ff] text-[#7c3aed]' : 'bg-[#eff6ff] text-[#2563eb]';
-  const totalMembers = department.memberIds.length + 1; // +1 for head
+  // memberIds here are the department's people, head included (see DepartmentsPage).
+  const totalMembers = department.memberIds.length;
+  const head = useUserStore((s) => s.users.find((u) => u.id === department.headId)) ?? null;
 
   return (
     <button

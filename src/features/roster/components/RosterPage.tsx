@@ -8,7 +8,7 @@ import {
 import type { Shift, User } from '@/types/index';
 import { rosterApi } from '@/services/roster';
 import type { CreateShiftPayload } from '@/services/roster';
-import { DEPARTMENTS, getDeptById } from '@/mocks/departments';
+import { useDepartmentStore } from '@/store/departmentStore';
 import { useToast } from '@/hooks/useToast';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useAuthStore } from '@/store/authStore';
@@ -57,12 +57,12 @@ export function RosterPage() {
 
   // Root admins have no department of their own — they pick one. Dept heads are fixed to theirs;
   // team members see only their own shifts, read-only.
-  const departments = DEPARTMENTS;
+  const departments = useDepartmentStore((s) => s.departments);
 
   const departmentId = isAdmin
     ? (searchParams.get('dept') ?? departments[0]?.id ?? '')
     : (currentUser?.departmentId ?? '');
-  const departmentName = getDeptById(departmentId)?.name;
+  const departmentName = departments.find((d) => d.id === departmentId)?.name;
 
   const { rangeStart, rangeEnd, blocks } = useRoster({
     departmentId: canManage ? departmentId || undefined : undefined,

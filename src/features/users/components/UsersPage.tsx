@@ -16,7 +16,7 @@ import { useDebounce } from '@/hooks/useDebounce';
 import { useUserStore } from '@/store/userStore';
 import { useTicketStore } from '@/store/ticketStore';
 import { usersApi } from '@/services/users';
-import { DEPARTMENTS } from '@/mocks/departments';
+import { useDepartmentStore } from '@/store/departmentStore';
 import { formatRole, ROLE_LABELS } from '@/lib/roles';
 import type { User, UserRole } from '@/types/index';
 import { RemoveUserDialog } from './RemoveUserDialog';
@@ -177,7 +177,7 @@ export function UsersPage(): ReactElement {
   }, [allUsers, q, isAdmin, isDeptHead, currentUser?.departmentId, deptFilter, roleFilter, statusFilter]);
   const users = matching.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const total = matching.length;
-  const departments = DEPARTMENTS;
+  const departments = useDepartmentStore((s) => s.departments);
 
   // The open modals follow the cached list, so they show fresh data after a change.
   const detailUser = users.find((u) => u.id === detailId) ?? null;

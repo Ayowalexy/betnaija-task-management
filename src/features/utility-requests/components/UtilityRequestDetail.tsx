@@ -13,7 +13,7 @@ import { useUtilityRequestStore } from '../../../store/utilityRequestStore.js';
 import { useUtilityStore } from '../../../store/utilityStore.js';
 import { useAuthStore } from '../../../store/authStore.js';
 import { useModal } from '../../../hooks/useModal.js';
-import { getDeptById } from '../../../mocks/departments.js';
+import { useDepartmentStore } from '../../../store/departmentStore.js';
 import { getUserById } from '../../../mocks/users.js';
 import { useUtilityRequestActions } from '../hooks/useUtilityRequestActions.js';
 import { STATUS_LABELS, getUtilityRequestStatusVariant } from '../types.js';
@@ -43,6 +43,7 @@ export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
   const navigate = useNavigate();
   const requests = useUtilityRequestStore((s) => s.requests);
   const utilities = useUtilityStore((s) => s.utilities);
+  const departments = useDepartmentStore((s) => s.departments);
   const currentUser = useAuthStore((s) => s.currentUser);
   const { approveRequest, rejectRequest, cancelRequest, completeRequest, updateRequest } = useUtilityRequestActions();
   const rejectModal = useModal();
@@ -64,7 +65,7 @@ export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
 
   const utility = utilities.find((u) => u.id === request.utilityId);
   const option = utility?.options.find((o) => o.id === request.utilityOptionId);
-  const dept = getDeptById(request.departmentId);
+  const dept = departments.find((d) => d.id === request.departmentId);
   const requestor = getUserById(request.requestorId);
 
   // Mirrors utility-requests.service.ts in the API build: approve/reject/complete need root admin or

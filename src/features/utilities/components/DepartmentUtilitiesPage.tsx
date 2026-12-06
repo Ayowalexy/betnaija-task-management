@@ -9,7 +9,7 @@ import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Button, Badge, Input } from '@/components/ui/index';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { useUtilityStore } from '@/store/utilityStore';
-import { getDeptById } from '@/mocks/departments';
+import { useDepartmentStore } from '@/store/departmentStore';
 import type { UtilityOption } from '@/types/index';
 import { isOptionAvailable } from '@/features/utility-requests/optionAvailability';
 
@@ -125,11 +125,12 @@ export function DepartmentUtilitiesPage(): ReactElement {
   const currentUser = useAuthStore((s) => s.currentUser);
   const departmentId = currentUser?.departmentId ?? '';
   const allUtilities = useUtilityStore((s) => s.utilities);
+  const departments = useDepartmentStore((s) => s.departments);
   // The utilities this department approves requests for.
   const utilities = useMemo(() => {
-    const ids = getDeptById(departmentId)?.utilityIds ?? [];
+    const ids = departments.find((d) => d.id === departmentId)?.utilityIds ?? [];
     return allUtilities.filter((u) => ids.includes(u.id));
-  }, [allUtilities, departmentId]);
+  }, [allUtilities, departments, departmentId]);
 
   const optionCount = utilities.reduce((n, u) => n + u.options.length, 0);
   const unavailableCount = utilities.reduce((n, u) => n + u.options.filter((o) => !isOptionAvailable(o)).length, 0);

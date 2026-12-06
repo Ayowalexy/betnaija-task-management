@@ -1,21 +1,22 @@
 import { cn } from '@/lib/cn';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import type { ReactElement } from 'react';
-import { useForm, Controller, useFieldArray } from 'react-hook-form';
+import { useForm, Controller, useWatch, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { RotateCcw, BellRing, Plus, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
-import { Modal } from '../../../components/ui/index.js';
-import { Button } from '../../../components/ui/index.js';
-import { Input } from '../../../components/ui/index.js';
-import { Textarea } from '../../../components/ui/index.js';
-import { Select } from '../../../components/ui/index.js';
-import { Checkbox } from '../../../components/ui/index.js';
-import { StepIndicator } from '../../../components/shared/StepIndicator.js';
-import type { Step } from '../../../components/shared/StepIndicator.js';
-import { EmptyState } from '../../../components/shared/EmptyState.js';
-import { useToast } from '../../../hooks/useToast.js';
-import { USERS } from '../../../mocks/users.js';
-import { useUtilityStore } from '../../../store/utilityStore.js';
+import { Modal } from '@/components/ui/index.js';
+import { Button } from '@/components/ui/index.js';
+import { Input } from '@/components/ui/index.js';
+import { Textarea } from '@/components/ui/index.js';
+import { Select } from '@/components/ui/index.js';
+import { Checkbox } from '@/components/ui/index.js';
+import { StepIndicator } from '@/components/shared/StepIndicator.js';
+import type { Step } from '@/components/shared/StepIndicator.js';
+import { EmptyState } from '@/components/shared/EmptyState.js';
+import { useToast } from '@/hooks/useToast.js';
+import { useDepartmentStore } from '@/store/departmentStore';
+import { useUserStore } from '@/store/userStore';
+import { useUtilityStore } from '@/store/utilityStore';
 import { createDepartmentSchema } from '../schemas.js';
 import type { CreateDepartmentFormData } from '../schemas.js';
 
@@ -23,10 +24,6 @@ interface CreateDepartmentModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
-
-const deptHeadOptions = USERS.filter(
-  (u) => u.role === 'dept_head' || u.role === 'root_admin',
-).map((u) => ({ value: u.id, label: u.name }));
 
 const PRIORITY_OPTIONS = [
   { value: 'low', label: '● Low' },
@@ -67,25 +64,45 @@ const STEP_FIELDS: (keyof CreateDepartmentFormData)[][] = [
 
 const LAST_STEP = STEPS.length - 1;
 
+interface WizardState {
+  currentStep: number;
+  maxStepReached: number;
+}
+const INITIAL_WIZARD: WizardState = { currentStep: 0, maxStepReached: 0 };
+
 export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModalProps): ReactElement {
   const { toast } = useToast();
-  const utilities = useUtilityStore((s) => s.utilities);
-  const activeUtilities = utilities.filter((u) => u.status === 'active');
+  const createDepartment = useDepartmentStore((s) => s.createDepartment);
+  const users = useUserStore((s) => s.users);
+  const deptHeads = users.filter((u) => u.role === 'dept_head' && u.status !== 'removed');
+  // Root admins can head a department too.
+  const rootAdmins = users.filter((u) => u.role === 'root_admin' && u.status !== 'removed');
+  const activeUtilities = useUtilityStore((s) => s.utilities).filter((u) => u.status === 'active');
+  const departments = useDepartmentStore((s) => s.departments);
+  const deptHeadOptions = [...deptHeads, ...rootAdmins.filter((a) => !deptHeads.some((h) => h.id === a.id))].map((u) => ({
+    value: u.id,
+    label: u.name,
+  }));
 
-  const [currentStep, setCurrentStep] = useState(0);
-  const [maxStepReached, setMaxStepReached] = useState(0);
+  const [wizard, setWizard] = useState<WizardState>(INITIAL_WIZARD);
+  const { currentStep, maxStepReached } = wizard;
+
+
+  const departmentNameById = new Map(departments.map((d) => [d.id, d.name]));
 
   const {
     register,
     handleSubmit,
     reset,
     control,
+    setValue,
     trigger,
     formState: { errors, isSubmitting },
   } = useForm<CreateDepartmentFormData>({
     resolver: zodResolver(createDepartmentSchema),
     defaultValues: {
       name: '',
+      slug: '',
       description: '',
       headId: '',
       routing: 'roster_based',
@@ -96,6 +113,17 @@ export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModal
       utilityIds: [],
     },
   });
+
+  const nameValue = useWatch({ control, name: 'name' });
+  useEffect(() => {
+    const generated = nameValue
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9\s-]/g, '')
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-');
+    setValue('slug', generated, { shouldValidate: false });
+  }, [nameValue, setValue]);
 
   const { fields: requestTypeFields, append: appendRequestType, remove: removeRequestType } = useFieldArray({
     control,
@@ -113,8 +141,7 @@ export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModal
   }
 
   function resetWizard(): void {
-    setCurrentStep(0);
-    setMaxStepReached(0);
+    setWizard(INITIAL_WIZARD);
   }
 
   function handleClose(): void {
@@ -127,21 +154,50 @@ export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModal
     const valid = await trigger(STEP_FIELDS[currentStep]);
     if (!valid) return;
     const next = Math.min(currentStep + 1, LAST_STEP);
-    setCurrentStep(next);
-    setMaxStepReached((prev) => Math.max(prev, next));
+    setWizard((w) => ({ currentStep: next, maxStepReached: Math.max(w.maxStepReached, next) }));
   }
 
   function handleBack(): void {
-    setCurrentStep((prev) => Math.max(prev - 1, 0));
+    setWizard((w) => ({ ...w, currentStep: Math.max(w.currentStep - 1, 0) }));
   }
 
   function handleStepClick(index: number): void {
-    if (index <= maxStepReached) setCurrentStep(index);
+    if (index <= maxStepReached) setWizard((w) => ({ ...w, currentStep: index }));
   }
 
-  function onSubmit(_data: CreateDepartmentFormData): void {
-    toast({ type: 'success', message: 'Department created successfully' });
-    handleClose();
+  async function onSubmit(data: CreateDepartmentFormData): Promise<void> {
+    try {
+      await new Promise((r) => setTimeout(r, 250));
+      createDepartment({
+        name: data.name,
+        slug: data.slug,
+        description: data.description,
+        headId: data.headId || null,
+        routing: data.routing,
+        sla: {
+          responseTimeMs: data.responseTimeHours * 60 * 60 * 1000,
+          resolutionTimeMs: data.resolutionTimeHours * 60 * 60 * 1000,
+        },
+        teamsWebhook: data.teamsWebhook || '',
+        requestTypes: data.requestTypes.map((rt) => ({
+          name: rt.name,
+          description: rt.description,
+          priority: rt.priority,
+          sla: {
+            responseTimeMs: rt.responseTimeHours * 60 * 60 * 1000,
+            resolutionTimeMs: rt.resolutionTimeHours * 60 * 60 * 1000,
+          },
+        })),
+        utilityIds: data.utilityIds,
+      });
+      toast({ type: 'success', message: 'Department created successfully' });
+      reset();
+      resetWizard();
+      onClose();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to create department';
+      toast({ type: 'error', message });
+    }
   }
 
   const isLastStep = currentStep === LAST_STEP;
@@ -211,7 +267,7 @@ export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModal
             />
 
             <Select
-              label="Department Head"
+              label="Department Head (optional)"
               placeholder="Select a department head"
               options={deptHeadOptions}
               error={errors.headId?.message}
@@ -361,14 +417,21 @@ export function CreateDepartmentModal({ isOpen, onClose }: CreateDepartmentModal
                   <div className="flex flex-col gap-3">
                     {activeUtilities.map((utility) => {
                       const checked = field.value.includes(utility.id);
+                      const assignedDeptId = departments.find((d) => d.utilityIds.includes(utility.id))?.id;
+                      const assignedDeptName = assignedDeptId ? departmentNameById.get(assignedDeptId) : undefined;
+                      const isTaken = !!assignedDeptId;
+                      const description = isTaken
+                        ? `Already assigned to ${assignedDeptName ?? 'another department'}`
+                        : `${utility.options.length} option${utility.options.length === 1 ? '' : 's'} · ${
+                            utility.calendar.enabled ? 'Calendar synced' : 'No calendar integration'
+                          }`;
                       return (
                         <Checkbox
                           key={utility.id}
                           label={utility.name}
-                          description={`${utility.options.length} option${utility.options.length === 1 ? '' : 's'} · ${
-                            utility.calendar.enabled ? 'Calendar synced' : 'No calendar integration'
-                          }`}
+                          description={description}
                           checked={checked}
+                          disabled={isTaken}
                           onChange={(e) => {
                             field.onChange(
                               e.target.checked

@@ -13,7 +13,7 @@ import { PageWrapper } from '@/components/layout/PageWrapper.js';
 import { useUtilityStore } from '@/store/utilityStore.js';
 import { useUtilityRequestStore } from '@/store/utilityRequestStore.js';
 import { useAuthStore } from '@/store/authStore.js';
-import { DEPARTMENTS } from '@/mocks/departments.js';
+import { useDepartmentStore } from '@/store/departmentStore.js';
 import { useToast } from '@/hooks/useToast.js';
 import { useModal } from '@/hooks/useModal.js';
 import type { Department, Utility, UtilityRequest } from '@/types/index.js';
@@ -91,7 +91,7 @@ export function CreateUtilityRequestPage() {
   const currentUser = useAuthStore((s) => s.currentUser);
   const [submitting, setSubmitting] = React.useState(false);
   const utilities = React.useMemo<Utility[]>(() => allUtilities.filter((u) => u.status === 'active'), [allUtilities]);
-  const departments: Department[] = DEPARTMENTS;
+  const departments: Department[] = useDepartmentStore((s) => s.departments);
   /** Departments that approve requests for a utility. */
   const managersOf = React.useCallback(
     (utilityId: string) => departments.filter((d) => d.utilityIds.includes(utilityId)),

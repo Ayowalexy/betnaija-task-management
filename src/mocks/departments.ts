@@ -106,7 +106,7 @@ export const DEPARTMENTS: Department[] = [
         sla: { responseTimeMs: 2 * 60 * 60 * 1000, resolutionTimeMs: 2 * 24 * 60 * 60 * 1000 },
       },
     ],
-    utilityIds: ['util-meeting-rooms'],
+    utilityIds: [],
   },
   {
     id: 'facilities',
@@ -137,12 +137,13 @@ export const DEPARTMENTS: Department[] = [
         sla: { responseTimeMs: 8 * 60 * 60 * 1000, resolutionTimeMs: 3 * 24 * 60 * 60 * 1000 },
       },
     ],
-    utilityIds: ['util-meeting-rooms', 'util-pool-cars'],
+    utilityIds: ['util-pool-cars'],
   },
 ];
 
 export const getDeptById = (id: string): Department | undefined =>
   DEPARTMENTS.find((d) => d.id === id);
 
+/** A utility has exactly one approving department (as in the API build). */
 export const getDepartmentsForUtility = (utilityId: string): Department[] =>
   DEPARTMENTS.filter((d) => d.utilityIds.includes(utilityId));

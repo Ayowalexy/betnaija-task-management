@@ -90,6 +90,8 @@ export interface RequestType {
 export interface Department {
   id: string;
   name: string;
+  /** URL-friendly key (editable in department settings); defaults to the id in mock data. */
+  slug?: string;
   headId: string; // user id
   memberIds: string[];
   routing: RoutingType;

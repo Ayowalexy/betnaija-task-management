@@ -8,7 +8,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useTicketStore } from '@/store/ticketStore';
 import { useReportsStore } from '@/store/reportsStore';
 import { useUtilityRequestStore } from '@/store/utilityRequestStore';
-import { DEPARTMENTS } from '@/mocks/departments';
+import { useDepartmentStore } from '@/store/departmentStore';
 import { ProfileHeader } from './ProfileHeader';
 import type { ProfileStat } from './ProfileHeader';
 import { PersonalInfoSection } from './PersonalInfoSection';
@@ -57,7 +57,7 @@ export function ProfilePage(): ReactElement {
   }, [currentUser, isAnalyst, reports, shares, tickets, utilityRequests]);
 
   if (!currentUser) return <></>;
-  const departmentName = DEPARTMENTS.find((d) => d.id === currentUser.departmentId)?.name ?? null;
+  const departmentName = useDepartmentStore.getState().departments.find((d) => d.id === currentUser.departmentId)?.name ?? null;
 
   return (
     <PageWrapper title="My Profile" subtitle="Your details, security and how we reach you">

@@ -7,7 +7,7 @@ import { DataTable } from '@/components/shared/DataTable.js';
 import type { Column } from '@/components/shared/DataTable.js';
 import { EmptyState } from '@/components/shared/EmptyState.js';
 import { PageWrapper } from '@/components/layout/PageWrapper.js';
-import { DEPARTMENTS, getDeptById } from '@/mocks/departments';
+import { useDepartmentStore } from '@/store/departmentStore';
 import { getUserById } from '@/mocks/users';
 import { useUtilityStore } from '@/store/utilityStore';
 import { cn } from '@/lib/cn';
@@ -56,7 +56,7 @@ export function UtilityRequestList({
 }: UtilityRequestListProps) {
   const navigate = useNavigate();
   const { filters, status, page, setFilter, setStatus, setPage, resetFilters } = useUtilityRequestFilters();
-  const departments = DEPARTMENTS;
+  const departments = useDepartmentStore((s) => s.departments);
   const utilities = useUtilityStore((s) => s.utilities);
   const utilityName = (id: string) => utilities.find((u) => u.id === id)?.name;
   const optionName = (utilityId: string, optionId: string) =>
@@ -95,7 +95,7 @@ export function UtilityRequestList({
       key: 'department',
       header: 'Department',
       width: '130px',
-      render: (r) => <span className="text-sm text-text-secondary">{getDeptById(r.departmentId)?.name ?? r.departmentId}</span>,
+      render: (r) => <span className="text-sm text-text-secondary">{departments.find((d) => d.id === r.departmentId)?.name ?? r.departmentId}</span>,
     },
     {
       key: 'requestor',
