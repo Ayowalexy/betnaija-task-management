@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Check, Lock, Save } from 'lucide-react';
+import { Check, Lock, Phone, Save } from 'lucide-react';
 import { cn } from '@/lib/cn';
 import type { User } from '@/types/index';
 import { Button, Input } from '@/components/ui/index';
@@ -39,17 +39,21 @@ export function PersonalInfoSection({ user, departmentName }: Props): ReactEleme
     formState: { errors, isDirty, isSubmitting },
   } = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
-    defaultValues: { name: user.name, email: user.email, avatarColor: user.avatarColor },
+    defaultValues: { name: user.name, email: user.email, avatarColor: user.avatarColor, phoneNumber: user.phoneNumber ?? '' },
   });
   const name = useWatch({ control, name: 'name' }) ?? '';
   const avatarColor = useWatch({ control, name: 'avatarColor' });
 
-  function onSave(data: ProfileFormData) {
-    const patch = { name: data.name.trim(), avatarInitials: initialsOf(data.name), avatarColor: data.avatarColor };
+  async function onSave(data: ProfileFormData) {
+    await new Promise((r) => setTimeout(r, 250));
+    // Name and avatar appear across the app (top bar, comments, chat), so the signed-in user
+    // and the user directory are both updated.
+    const phoneNumber = data.phoneNumber.replace(/[\s-]/g, '') || null;
+    const patch = { name: data.name.trim(), avatarInitials: initialsOf(data.name), avatarColor: data.avatarColor, phoneNumber };
     updateCurrentUser(patch);
     updateUser(user.id, patch);
-    recordAudit({ action: 'update', entityType: 'profile', entityId: user.id, body: { name: patch.name, avatarColor: patch.avatarColor } });
-    reset(data);
+    recordAudit({ action: 'update', entityType: 'profile', entityId: user.id, body: { name: patch.name, avatarColor: patch.avatarColor, phoneNumber } });
+    reset({ ...data, name: patch.name, phoneNumber: phoneNumber ?? '' });
     toast({ type: 'success', message: 'Profile updated.' });
   }
 
@@ -120,6 +124,19 @@ export function PersonalInfoSection({ user, departmentName }: Props): ReactEleme
               {...register('email')}
             />
           </div>
+
+          <Input
+            label="Phone number"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="+234 801 234 5678"
+            leftIcon={<Phone size={14} aria-hidden="true" />}
+            hint="Used for SMS and WhatsApp alerts. Leave blank to remove it."
+            error={errors.phoneNumber?.message}
+            wrapperClassName="sm:max-w-[calc(50%-10px)]"
+            {...register('phoneNumber')}
+          />
 
           <dl className="grid gap-4 rounded-lg bg-bg-subtle p-4 sm:grid-cols-2">
             <div>
