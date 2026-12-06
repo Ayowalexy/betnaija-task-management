@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { UtilityRequest, UtilityRequestComment, UtilityRequestFilters, UtilityRequestLogEntry } from '../types/index.js';
 import { UTILITY_REQUESTS } from '../mocks/utilityRequests.js';
+import { UTILITY_REQUEST_HISTORY } from '../mocks/utilityRequestHistory.js';
 
 const DEFAULT_FILTERS: UtilityRequestFilters = {
   departmentIds: [],
@@ -25,7 +26,8 @@ interface UtilityRequestStore {
 }
 
 export const useUtilityRequestStore = create<UtilityRequestStore>((set) => ({
-  requests: UTILITY_REQUESTS,
+  // Hand-written requests plus the synthetic history, newest first.
+  requests: [...UTILITY_REQUESTS, ...UTILITY_REQUEST_HISTORY].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
   filters: { ...DEFAULT_FILTERS },
   selectedRequestId: null,
 

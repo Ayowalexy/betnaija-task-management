@@ -25,6 +25,7 @@ import { DepartmentDetailPage } from '../features/departments/components/Departm
 // Utility pages
 import { UtilitiesPage } from '../features/utilities/components/UtilitiesPage';
 import { UtilityDetailPage } from '../features/utilities/components/UtilityDetailPage';
+import { DepartmentUtilitiesPage } from '../features/utilities/components/DepartmentUtilitiesPage';
 
 // Utility Request pages
 import { UtilityRequestListPage } from '../pages/UtilityRequestListPage';
@@ -145,6 +146,16 @@ export const router = createBrowserRouter([
           <ErrorBoundary>
             <RoleGuard allowed={['root_admin']}>
               <UtilityDetailPage />
+            </RoleGuard>
+          </ErrorBoundary>
+        ),
+      },
+      {
+        path: '/department-utilities',
+        element: (
+          <ErrorBoundary>
+            <RoleGuard allowed={['dept_head']}>
+              <DepartmentUtilitiesPage />
             </RoleGuard>
           </ErrorBoundary>
         ),

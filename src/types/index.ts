@@ -106,6 +106,11 @@ export type UtilityStatus = 'active' | 'inactive';
 export interface UtilityOption {
   id: string;
   name: string;
+  /** False while switched off by the managing department or booked by an approved request. */
+  isAvailable: boolean;
+  /** When it becomes bookable again (ISO); null = until someone releases it. */
+  unavailableUntil: string | null;
+  unavailableReason: string | null;
 }
 
 export interface UtilityCalendarIntegration {
@@ -135,7 +140,11 @@ export type UtilityRequestLogAction =
   | 'approved'
   | 'rejected'
   | 'cancelled'
-  | 'completed';
+  | 'completed'
+  // Comment-thread events.
+  | 'commented'
+  | 'comment_edited'
+  | 'comment_deleted';
 
 export interface UtilityRequestLogEntry {
   id: string;

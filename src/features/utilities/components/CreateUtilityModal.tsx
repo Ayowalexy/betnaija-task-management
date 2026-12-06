@@ -72,7 +72,13 @@ export function CreateUtilityModal({ isOpen, onClose }: CreateUtilityModalProps)
       id,
       name: data.name,
       description: data.description,
-      options: data.options.map((opt, i) => ({ id: `opt-${id}-${i}`, name: opt.name })),
+      options: data.options.map((opt, i) => ({
+        id: `opt-${id}-${i}`,
+        name: opt.name,
+        isAvailable: true,
+        unavailableUntil: null,
+        unavailableReason: null,
+      })),
       calendar: data.calendarEnabled
         ? {
             enabled: true,
