@@ -285,5 +285,14 @@ export const NOTIFICATIONS: Notification[] = [
     utilityRequestId: 'ur4',
     createdAt: '2026-06-25T09:30:00.000Z',
     isRead: false,
+  },  {
+    id: 'n29',
+    userId: 'u12',
+    type: 'ticket_rejected',
+    title: 'Your ticket has been rejected',
+    message: 'Your ticket "Install third-party VPN app on work laptop" has been rejected with the following reason: Third-party VPN clients are not allowed on company devices under the IT security policy.',
+    ticketId: 't26',
+    createdAt: '2026-06-23T15:42:00.000Z',
+    isRead: false,
   },
 ];

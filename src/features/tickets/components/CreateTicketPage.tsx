@@ -1,3 +1,4 @@
+import { cn } from '@/lib/cn';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm, Controller, useWatch } from 'react-hook-form';
@@ -11,6 +12,7 @@ import { Modal } from '../../../components/ui/index';
 import { PageWrapper } from '../../../components/layout/PageWrapper';
 import { useTicketStore } from '../../../store/ticketStore';
 import { useAuthStore } from '../../../store/authStore';
+import { pushNotification } from '../../../store/notificationStore';
 import { useToast } from '../../../hooks/useToast';
 import { useModal } from '../../../hooks/useModal';
 import { DEPARTMENTS, getDeptById } from '../../../mocks/departments';
@@ -27,6 +29,8 @@ const PRIORITY_OPTIONS = [
 ];
 
 const DEPT_OPTIONS = DEPARTMENTS.map((d) => ({ value: d.id, label: d.name }));
+const MAX_FILES = 10;
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 function getRequestTypeOptions(deptId: string) {
   const dept = getDeptById(deptId);
@@ -116,11 +120,11 @@ function TicketPreview({ isOpen, onClose, onSubmit, data, isSubmitting }: Ticket
     data.requestTypeId === OTHER_REQUEST_TYPE_ID
       ? data.customRequestTypeName
       : dept?.requestTypes.find((rt) => rt.id === data.requestTypeId)?.name;
-  const priorityColors: Record<string, string> = {
-    low: 'var(--color-priority-low)',
-    medium: 'var(--color-priority-medium)',
-    high: 'var(--color-priority-high)',
-    critical: 'var(--color-priority-critical)',
+  const priorityDot: Record<string, string> = {
+    low: 'bg-priority-low',
+    medium: 'bg-priority-medium',
+    high: 'bg-priority-high',
+    critical: 'bg-priority-critical',
   };
 
   return (
@@ -156,10 +160,7 @@ function TicketPreview({ isOpen, onClose, onSubmit, data, isSubmitting }: Ticket
         <div className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Priority</span>
           <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">
-            <span
-              className="w-2.5 h-2.5 rounded-full shrink-0"
-              style={{ background: priorityColors[data.priority ?? 'medium'] }}
-            />
+            <span className={cn('w-2.5 h-2.5 rounded-full shrink-0', priorityDot[data.priority ?? 'medium'])} />
             {data.priority ? data.priority.charAt(0).toUpperCase() + data.priority.slice(1) : '—'}
           </span>
         </div>
@@ -238,15 +239,23 @@ export function CreateTicketPage() {
     }
   }, [selectedRequestTypeId, selectedDeptId, setValue]);
 
+  /** Up to 10 files of at most 10 MB each (the upload limits the API enforces). */
+  function addFiles(incoming: File[]) {
+    const tooBig = incoming.filter((f) => f.size > MAX_FILE_BYTES);
+    if (tooBig.length) toast({ type: 'error', message: `${tooBig.map((f) => f.name).join(', ')} ${tooBig.length === 1 ? 'is' : 'are'} over 10 MB.` });
+    const next = [...attachments, ...incoming.filter((f) => f.size <= MAX_FILE_BYTES)];
+    if (next.length > MAX_FILES) toast({ type: 'error', message: `You can attach up to ${MAX_FILES} files.` });
+    setValue('attachments', next.slice(0, MAX_FILES));
+  }
+
   function handleDrop(e: React.DragEvent<HTMLDivElement>) {
     e.preventDefault();
-    const newFiles = Array.from(e.dataTransfer.files);
-    setValue('attachments', [...attachments, ...newFiles]);
+    addFiles(Array.from(e.dataTransfer.files));
   }
 
   function handleFileInput(e: React.ChangeEvent<HTMLInputElement>) {
-    const newFiles = Array.from(e.target.files ?? []);
-    setValue('attachments', [...attachments, ...newFiles]);
+    addFiles(Array.from(e.target.files ?? []));
+    e.target.value = '';
   }
 
   function removeFile(index: number) {
@@ -267,8 +276,8 @@ export function CreateTicketPage() {
           })();
     const newTicket: Ticket = {
       id,
-      title: data.title,
-      description: data.description,
+      title: data.title.trim(),
+      description: data.description.trim(),
       status: 'open',
       priority: data.priority,
       departmentId: data.departmentId,
@@ -292,6 +301,16 @@ export function CreateTicketPage() {
       tags: [],
     };
     addTicket(newTicket);
+    // As the API does: the department hears about the new ticket.
+    if (dept && dept.headId !== currentUser.id) {
+      pushNotification({
+        userId: dept.headId,
+        type: 'new_ticket',
+        title: 'New ticket in your department',
+        message: `A new ticket "${newTicket.title}" has been submitted and requires attention.`,
+        ticketId: id,
+      });
+    }
     toast({ type: 'success', message: 'Ticket created successfully.' });
     previewModal.close();
     navigate(`/tickets/${id}`);

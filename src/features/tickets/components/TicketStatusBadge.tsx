@@ -33,6 +33,8 @@ interface TicketStatusBadgeProps {
   ticketId: string;
   onChange?: (newStatus: TicketStatus) => void;
   readOnly?: boolean;
+  /** Restricts the menu to these statuses (e.g. what the current user may do); defaults to every allowed move. */
+  options?: TicketStatus[];
 }
 
 export function TicketStatusBadge({
@@ -40,10 +42,11 @@ export function TicketStatusBadge({
   ticketId: _ticketId,
   onChange,
   readOnly = false,
+  options,
 }: TicketStatusBadgeProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const transitions = STATUS_TRANSITIONS[status];
+  const transitions = options ? STATUS_TRANSITIONS[status].filter((s) => options.includes(s)) : STATUS_TRANSITIONS[status];
   const canChange = !readOnly && transitions.length > 0 && !!onChange;
 
   useEffect(() => {

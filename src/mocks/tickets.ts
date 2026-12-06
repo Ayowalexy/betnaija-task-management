@@ -894,6 +894,66 @@ export const TICKETS: Ticket[] = [
     transferHistory: [],
     tags: ['wfh', 'equipment', 'hybrid-work'],
   },
+
+  // ─── t26: Tech rejected (with reason) ─────────────────────────────────────
+  {
+    id: 't26',
+    title: 'Install third-party VPN app on work laptop',
+    description:
+      'I travel often and would like to install a personal VPN app (NordVPN) on my work laptop so I can use hotel Wi-Fi more safely.\nCould IT approve and install it for me?',
+    status: 'rejected',
+    priority: 'low',
+    departmentId: 'tech',
+    requestType: { id: 'tech-rt-1', name: 'VPN / Network Access' },
+    assigneeId: 'u7',
+    requestorId: 'u12',
+    createdAt: '2026-06-23T09:10:00.000Z',
+    updatedAt: '2026-06-23T15:42:00.000Z',
+    resolvedAt: null,
+    closedAt: null,
+    rejectionNote:
+      'Third-party VPN clients are not allowed on company devices under the IT security policy. The corporate VPN (GlobalProtect) already encrypts hotel Wi-Fi traffic — please use that instead.',
+    comments: [
+      mkComment({
+        id: 'c26-1',
+        ticketId: 't26',
+        authorId: 'u7',
+        content: 'Thanks Adaeze. Checking with **Damilola** whether this is covered by the security policy before we do anything.',
+        createdAt: '2026-06-23T10:05:00.000Z',
+      }),
+      mkComment({
+        id: 'c26-2',
+        ticketId: 't26',
+        authorId: 'u12',
+        content: 'No problem. For context, the main issues are:\n- captive portals at hotels\n- slow `GlobalProtect` handshakes on airport Wi-Fi',
+        createdAt: '2026-06-23T10:30:00.000Z',
+        replyToId: 'c26-1',
+        reactions: [{ emoji: '👍', userIds: ['u7'] }],
+      }),
+      mkComment({
+        id: 'c26-3',
+        ticketId: 't26',
+        authorId: 'u2',
+        content: 'Personal VPN apps are blocked by policy. _Captive portals_ work with GlobalProtect if you connect after accepting the portal terms.',
+        createdAt: '2026-06-23T15:40:00.000Z',
+        replyToId: 'c26-1',
+      }),
+      mkComment({
+        id: 'c26-4',
+        ticketId: 't26',
+        authorId: 'u2',
+        content: '',
+        createdAt: '2026-06-23T15:42:00.000Z',
+        isActivityEntry: true,
+        activityText:
+          'Ticket rejected by Damilola Adeyemi: Third-party VPN clients are not allowed on company devices under the IT security policy. The corporate VPN (GlobalProtect) already encrypts hotel Wi-Fi traffic — please use that instead.',
+      }),
+    ],
+    attachments: [],
+    linkedTicketIds: [],
+    transferHistory: [],
+    tags: ['vpn', 'security-policy'],
+  },
 ];
 
 export const getTicketById = (id: string): Ticket | undefined =>

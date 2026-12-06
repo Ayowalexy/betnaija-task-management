@@ -226,6 +226,8 @@ export interface Ticket {
   updatedAt: string; // ISO
   resolvedAt: string | null;
   closedAt: string | null;
+  /** The reason given when the ticket was rejected (status 'rejected'). */
+  rejectionNote?: string | null;
   comments: Comment[];
   attachments: Attachment[];
   linkedTicketIds: string[];

@@ -16,7 +16,8 @@ import { TicketStatusBadge } from './TicketStatusBadge';
 interface Props {
   ticket: Ticket;
   canEdit: boolean;
-  onChanged: () => void;
+  /** Called after a link is added or removed (the store already holds the change). */
+  onChanged?: () => void;
 }
 
 const shortId = (id: string) => `#${id.slice(0, 8).toUpperCase()}`;
@@ -54,7 +55,7 @@ export function LinkedTickets({ ticket, canEdit, onChanged }: Props): ReactEleme
       await ticketsApi.unlink(ticket.id, unlinkTarget.id);
       toast({ type: 'success', message: 'Tickets unlinked.' });
       setUnlinkTarget(null);
-      onChanged();
+      onChanged?.();
     } catch (err) {
       toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to unlink.' });
     } finally {
@@ -100,7 +101,7 @@ export function LinkedTickets({ ticket, canEdit, onChanged }: Props): ReactEleme
         ticket={ticket}
         excludeIds={[ticket.id, ...linked.map((l) => l.id)]}
         onClose={() => setPickerOpen(false)}
-        onLinked={onChanged}
+        onLinked={() => onChanged?.()}
       />
       <ConfirmDialog
         isOpen={!!unlinkTarget}
