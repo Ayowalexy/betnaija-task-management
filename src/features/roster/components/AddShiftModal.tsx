@@ -57,7 +57,8 @@ export function AddShiftModal({ isOpen, onClose, onSubmit, departmentId, shift, 
   const membersError = membersQuery.isError ? 'Could not load the team members for this department.' : '';
 
   // An edited shift may belong to someone no longer in the active list — keep them selectable.
-  const options = members.some((m) => m.id === form.userId) || !shift
+  // Decide on the shift's own assignee (not the form state, which lags a render) so they're never listed twice.
+  const options = !shift || members.some((m) => m.id === shift.userId)
     ? members.map((m) => ({ id: m.id, name: m.name }))
     : [{ id: shift.userId, name: shift.userName ?? 'Current assignee' }, ...members.map((m) => ({ id: m.id, name: m.name }))];
 

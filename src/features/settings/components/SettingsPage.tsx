@@ -148,7 +148,8 @@ function SectionDivider({ label }: { label: string }): ReactElement {
 
 function SecretToggle({ shown, onToggle }: { shown: boolean; onToggle: () => void }): ReactElement {
   return (
-    <button type="button" className="bg-transparent border-0 cursor-pointer text-text-tertiary flex items-center p-0 transition-colors duration-150 ease-ui hover:text-text-primary" onClick={onToggle} aria-label={shown ? 'Hide' : 'Show'}>
+    // pointer-events-auto: the Input's icon slot ignores the pointer, but this toggle must be clickable.
+    <button type="button" className="pointer-events-auto bg-transparent border-0 cursor-pointer text-text-tertiary flex items-center p-0 transition-colors duration-150 ease-ui hover:text-text-primary" onClick={onToggle} aria-label={shown ? 'Hide' : 'Show'}>
       {shown ? <EyeOff size={15} /> : <Eye size={15} />}
     </button>
   );
