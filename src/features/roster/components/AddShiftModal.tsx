@@ -55,7 +55,7 @@ export function AddShiftModal({ isOpen, onClose, onSubmit, departmentId, shift, 
   }, [isOpen, shift, firstMemberId]);
 
   // An edited shift may belong to someone no longer in the active list — keep them selectable.
-  const options = members.some((m) => m.id === form.userId) || !shift
+  const options = !shift || members.some((m) => m.id === shift.userId)
     ? members.map((m) => ({ id: m.id, name: m.name }))
     : [{ id: shift.userId, name: users.find((u) => u.id === shift.userId)?.name ?? 'Current assignee' }, ...members.map((m) => ({ id: m.id, name: m.name }))];
 

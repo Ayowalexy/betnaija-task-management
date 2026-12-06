@@ -97,7 +97,10 @@ function buildHistory(): UtilityRequest[] {
     const r = rand();
     let status: UtilityRequestStatus;
     if (endsAt < now) status = r < 0.6 ? 'completed' : r < 0.8 ? 'rejected' : 'cancelled';
-    else status = r < 0.5 ? 'pending' : r < 0.8 ? 'approved' : r < 0.9 ? 'rejected' : 'cancelled';
+    // Only bookings in the next few days are already approved — an approval holds the option
+    // until the booking ends, so approving far ahead would block it for weeks.
+    else if (endsAt - now < 3 * DAY) status = r < 0.5 ? 'pending' : r < 0.8 ? 'approved' : r < 0.9 ? 'rejected' : 'cancelled';
+    else status = r < 0.7 ? 'pending' : r < 0.85 ? 'rejected' : 'cancelled';
 
     const id = `ur${101 + i}`;
     const log: UtilityRequestLogEntry[] = [
