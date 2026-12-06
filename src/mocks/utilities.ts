@@ -1,4 +1,20 @@
-import type { Utility } from '../types/index.js';
+import type { Utility, UtilityOption } from '../types/index.js';
+
+const opt = (id: string, name: string): UtilityOption => ({
+  id,
+  name,
+  isAvailable: true,
+  unavailableUntil: null,
+  unavailableReason: null,
+});
+
+/** 5pm, `days` from today — keeps the "unavailable until" demo option in the future. */
+function daysFromNowAt5pm(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  d.setHours(17, 0, 0, 0);
+  return d.toISOString();
+}
 
 export const UTILITIES: Utility[] = [
   {
@@ -6,9 +22,14 @@ export const UTILITIES: Utility[] = [
     name: 'Meeting Rooms',
     description: 'Bookable meeting and conference rooms across the office.',
     options: [
-      { id: 'opt-mr-1', name: 'Meeting Room 1' },
-      { id: 'opt-mr-2', name: 'Meeting Room 2' },
-      { id: 'opt-mr-3', name: 'Boardroom' },
+      opt('opt-mr-1', 'Meeting Room 1'),
+      {
+        ...opt('opt-mr-2', 'Meeting Room 2'),
+        isAvailable: false,
+        unavailableUntil: null,
+        unavailableReason: 'Renovation — new video wall being installed',
+      },
+      opt('opt-mr-3', 'Boardroom'),
     ],
     calendar: {
       enabled: true,
@@ -25,8 +46,8 @@ export const UTILITIES: Utility[] = [
     name: 'Pool Cars',
     description: 'Company vehicles available for official trips and errands.',
     options: [
-      { id: 'opt-pc-1', name: 'Toyota Hiace (LND-234-KJ)' },
-      { id: 'opt-pc-2', name: 'Toyota Camry (LND-778-XZ)' },
+      opt('opt-pc-1', 'Toyota Hiace (LND-234-KJ)'),
+      opt('opt-pc-2', 'Toyota Camry (LND-778-XZ)'),
     ],
     calendar: {
       enabled: true,
@@ -43,8 +64,13 @@ export const UTILITIES: Utility[] = [
     name: 'AV Equipment',
     description: 'Projectors, speakers, and video conferencing kits for events and training.',
     options: [
-      { id: 'opt-av-1', name: 'Projector A' },
-      { id: 'opt-av-2', name: 'Portable PA System' },
+      opt('opt-av-1', 'Projector A'),
+      {
+        ...opt('opt-av-2', 'Portable PA System'),
+        isAvailable: false,
+        unavailableUntil: daysFromNowAt5pm(3),
+        unavailableReason: 'Sent for repair — faulty amplifier',
+      },
     ],
     calendar: {
       enabled: false,

@@ -1,31 +1,32 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
-import { Search, UserPlus, MoreVertical, Mail, Building2, Calendar, Clock } from 'lucide-react';
-import { PageWrapper } from '../../../components/layout/PageWrapper.js';
-import { Button, Input, Select, Avatar, Dropdown, Modal, Badge, getStatusVariant } from '../../../components/ui/index.js';
-import { DataTable } from '../../../components/shared/DataTable.js';
-import type { Column } from '../../../components/shared/DataTable.js';
-import { ConfirmDialog } from '../../../components/shared/ConfirmDialog.js';
-import { EmptyState } from '../../../components/shared/EmptyState.js';
-import { useUserStore } from '@/store/userStore';
+import { Search, UserPlus, MoreVertical, Mail, Building2, Calendar, Clock, Phone } from 'lucide-react';
+import { PageWrapper } from '@/components/layout/PageWrapper';
+import { Button, Input, Select, Avatar, Dropdown, Modal, Badge, getStatusVariant } from '@/components/ui/index';
+import { DataTable } from '@/components/shared/DataTable';
+import type { Column } from '@/components/shared/DataTable';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { EmptyState } from '@/components/shared/EmptyState';
 import { useAuthStore } from '@/store/authStore';
+import { useToast } from '@/hooks/useToast';
+import { useModal } from '@/hooks/useModal';
+import { useDebounce } from '@/hooks/useDebounce';
+import { useUserStore } from '@/store/userStore';
+import { useTicketStore } from '@/store/ticketStore';
 import { usersApi } from '@/services/users';
+import { useDepartmentStore } from '@/store/departmentStore';
 import { formatRole, ROLE_LABELS } from '@/lib/roles';
-import { RemoveUserDialog } from './RemoveUserDialog.js';
-import { EditUserAccessModal } from './EditUserAccessModal.js';
-import { DEPARTMENTS } from '../../../mocks/departments.js';
-import { TICKETS } from '../../../mocks/tickets.js';
-import { useToast } from '../../../hooks/useToast.js';
-import { useModal } from '../../../hooks/useModal.js';
-import type { User } from '../../../types/index.js';
-import { UserStatusBadge } from './UserStatusBadge.js';
-import { AddUserModal } from './AddUserModal.js';
+import type { User, UserRole } from '@/types/index';
+import { RemoveUserDialog } from './RemoveUserDialog';
+import { EditUserAccessModal } from './EditUserAccessModal';
+import { UserStatusBadge } from './UserStatusBadge';
+import { AddUserModal } from './AddUserModal';
 
-function getDeptName(deptId: string | null): string {
-  if (!deptId) return 'N/A';
-  return DEPARTMENTS.find((d) => d.id === deptId)?.name ?? 'N/A';
-}
+const PAGE_SIZE = 10;
+const INFO_TILE =
+  'flex items-start gap-2 py-3 px-4 bg-bg-subtle rounded-md border border-border-default [&>div]:flex [&>div]:flex-col [&>div]:min-w-0';
 
 function formatStatus(s: string): string {
   return s.replace('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -33,13 +34,25 @@ function formatStatus(s: string): string {
 
 interface UserDetailModalProps {
   user: User | null;
+  departmentName: string;
   onClose: () => void;
-  /** When set, the modal shows access controls (super admin, not your own account). */
+  /** When set, the modal shows access controls (root admin, not your own account). */
   onToggleAccess?: (u: User) => void;
   onRemove?: (u: User) => void;
 }
 
-function UserDetailModal({ user, onClose, onToggleAccess, onRemove }: UserDetailModalProps): ReactElement | null {
+function UserDetailModal({ user, departmentName, onClose, onToggleAccess, onRemove }: UserDetailModalProps): ReactElement | null {
+  const navigate = useNavigate();
+  const userId = user?.id;
+  const allTickets = useTicketStore((s) => s.tickets);
+  // Newest five tickets this person raised, plus the total.
+  const tickets = useMemo(() => {
+    const raised = allTickets
+      .filter((t) => t.requestorId === userId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { rows: raised.slice(0, 5), total: raised.length };
+  }, [allTickets, userId]);
+
   if (!user) return null;
   const footer = onToggleAccess && onRemove ? (
     <>
@@ -49,8 +62,6 @@ function UserDetailModal({ user, onClose, onToggleAccess, onRemove }: UserDetail
       </Button>
     </>
   ) : undefined;
-  const userTickets = TICKETS.filter((t) => t.requestorId === user.id);
-  const shown = userTickets.slice(0, 5);
 
   return (
     <Modal isOpen title={user.name} onClose={onClose} size="lg" footer={footer}>
@@ -66,29 +77,42 @@ function UserDetailModal({ user, onClose, onToggleAccess, onRemove }: UserDetail
       </div>
 
       <div className="grid grid-cols-[1fr_1fr] gap-3 mb-5">
-        <div className="flex items-start gap-2 py-3 px-4 bg-bg-subtle rounded-md border border-border-default [&>div]:flex [&>div]:flex-col [&>div]:min-w-0"><Mail size={13} className="text-text-tertiary shrink-0 mt-0.5" /><div><span className="text-xs text-text-tertiary block mb-0.5">Email</span><span className="text-sm font-medium text-text-primary block">{user.email}</span></div></div>
-        <div className="flex items-start gap-2 py-3 px-4 bg-bg-subtle rounded-md border border-border-default [&>div]:flex [&>div]:flex-col [&>div]:min-w-0"><Building2 size={13} className="text-text-tertiary shrink-0 mt-0.5" /><div><span className="text-xs text-text-tertiary block mb-0.5">Department</span><span className="text-sm font-medium text-text-primary block">{getDeptName(user.departmentId)}</span></div></div>
-        <div className="flex items-start gap-2 py-3 px-4 bg-bg-subtle rounded-md border border-border-default [&>div]:flex [&>div]:flex-col [&>div]:min-w-0"><Calendar size={13} className="text-text-tertiary shrink-0 mt-0.5" /><div><span className="text-xs text-text-tertiary block mb-0.5">Date Joined</span><span className="text-sm font-medium text-text-primary block">{format(new Date(user.joinDate), 'MMM d, yyyy')}</span></div></div>
-        <div className="flex items-start gap-2 py-3 px-4 bg-bg-subtle rounded-md border border-border-default [&>div]:flex [&>div]:flex-col [&>div]:min-w-0"><Clock size={13} className="text-text-tertiary shrink-0 mt-0.5" /><div><span className="text-xs text-text-tertiary block mb-0.5">Last Login</span><span className="text-sm font-medium text-text-primary block">{user.lastLogin ? format(new Date(user.lastLogin), 'MMM d, yyyy h:mm a') : 'Never'}</span></div></div>
+        <div className={INFO_TILE}><Mail size={13} className="text-text-tertiary shrink-0 mt-0.5" /><div><span className="text-xs text-text-tertiary block mb-0.5">Email</span><span className="text-sm font-medium text-text-primary block truncate">{user.email}</span></div></div>
+        <div className={INFO_TILE}><Building2 size={13} className="text-text-tertiary shrink-0 mt-0.5" /><div><span className="text-xs text-text-tertiary block mb-0.5">Department</span><span className="text-sm font-medium text-text-primary block">{departmentName}</span></div></div>
+        <div className={INFO_TILE}><Calendar size={13} className="text-text-tertiary shrink-0 mt-0.5" /><div><span className="text-xs text-text-tertiary block mb-0.5">Date Joined</span><span className="text-sm font-medium text-text-primary block">{format(new Date(user.joinDate), 'MMM d, yyyy')}</span></div></div>
+        <div className={INFO_TILE}><Clock size={13} className="text-text-tertiary shrink-0 mt-0.5" /><div><span className="text-xs text-text-tertiary block mb-0.5">Last Login</span><span className="text-sm font-medium text-text-primary block">{user.lastLogin ? format(new Date(user.lastLogin), 'MMM d, yyyy h:mm a') : 'Never'}</span></div></div>
+        {user.phoneNumber && (
+          <div className={INFO_TILE}><Phone size={13} className="text-text-tertiary shrink-0 mt-0.5" /><div><span className="text-xs text-text-tertiary block mb-0.5">Phone</span><span className="text-sm font-medium text-text-primary block">{user.phoneNumber}</span></div></div>
+        )}
       </div>
 
       <div className="border-t border-t-border-default pt-4">
-        <h4 className="text-sm font-semibold text-text-primary flex items-center gap-2 mb-3">Tickets Raised <span className="inline-flex items-center justify-center min-w-5 h-5 py-0 px-1 rounded-full bg-primary-subtle text-primary text-xs font-semibold">{userTickets.length}</span></h4>
-        {shown.length === 0 ? (
+        <h4 className="text-sm font-semibold text-text-primary flex items-center gap-2 mb-3">
+          Tickets Raised
+          <span className="inline-flex items-center justify-center min-w-5 h-5 py-0 px-1 rounded-full bg-primary-subtle text-primary text-xs font-semibold">{tickets ? tickets.total : '…'}</span>
+        </h4>
+        {!tickets ? (
+          <p className="text-sm text-text-tertiary m-0 py-3 px-0">Loading tickets…</p>
+        ) : tickets.rows.length === 0 ? (
           <p className="text-sm text-text-tertiary m-0 py-3 px-0">No tickets raised yet.</p>
         ) : (
           <div className="flex flex-col gap-2">
-            {shown.map((t) => (
-              <div key={t.id} className="flex items-center justify-between py-2 px-3 bg-bg-subtle rounded-md border border-border-default gap-3">
+            {tickets.rows.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => { onClose(); void navigate(`/tickets/${t.id}`); }}
+                className="flex items-center justify-between py-2 px-3 bg-bg-subtle rounded-md border border-border-default gap-3 cursor-pointer text-left transition-colors duration-150 ease-ui hover:border-border-strong"
+              >
                 <span className="text-sm text-text-primary flex-1 whitespace-nowrap overflow-hidden text-ellipsis">{t.title}</span>
-                <div className="flex items-center gap-2 shrink-0">
+                <span className="flex items-center gap-2 shrink-0">
                   <Badge variant={getStatusVariant(t.status)} size="sm">{formatStatus(t.status)}</Badge>
                   <span className="text-xs text-text-tertiary">{format(new Date(t.createdAt), 'MMM d')}</span>
-                </div>
-              </div>
+                </span>
+              </button>
             ))}
-            {userTickets.length > 5 && (
-              <p className="text-xs text-primary cursor-pointer mt-2">+ {userTickets.length - 5} more tickets</p>
+            {tickets.total > tickets.rows.length && (
+              <p className="text-xs text-text-tertiary mt-2">+ {tickets.total - tickets.rows.length} more tickets</p>
             )}
           </div>
         )}
@@ -97,31 +121,94 @@ function UserDetailModal({ user, onClose, onToggleAccess, onRemove }: UserDetail
   );
 }
 
+type ConfirmTarget = { kind: 'access' | 'reset' | 'remove'; user: User };
+
 export function UsersPage(): ReactElement {
   const { toast } = useToast();
   const addModal = useModal();
-  const [search, setSearch] = useState('');
-  const [deptFilter, setDeptFilter] = useState('');
-  const [roleFilter, setRoleFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [suspendUserId, setSuspendUserId] = useState<string | null>(null);
-  const [resetUserId, setResetUserId] = useState<string | null>(null);
-  const [removeUserId, setRemoveUserId] = useState<string | null>(null);
-  const [accessUser, setAccessUser] = useState<User | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [detailUser, setDetailUser] = useState<User | null>(null);
-  const allUsers = useUserStore((s) => s.users);
   const currentUser = useAuthStore((s) => s.currentUser);
   const isAdmin = currentUser?.role === 'root_admin';
   const isDeptHead = currentUser?.role === 'dept_head';
 
+  // Filters and page live in the URL so a refresh or shared link keeps the view.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const q = searchParams.get('q') ?? '';
+  const deptFilter = searchParams.get('dept') ?? '';
+  const roleFilter = searchParams.get('role') ?? '';
+  const statusFilter = searchParams.get('status') ?? '';
+  const page = Math.max(1, Number(searchParams.get('page')) || 1);
+  const [search, setSearch] = useState(q);
+  const debouncedSearch = useDebounce(search.trim(), 300);
+
+  function updateParams(patch: Partial<Record<'q' | 'dept' | 'role' | 'status' | 'page', string>>): void {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      for (const [key, value] of Object.entries(patch)) {
+        if (value) next.set(key, value);
+        else next.delete(key);
+      }
+      // Any filter change starts again at page 1.
+      if (!('page' in patch)) next.delete('page');
+      return next;
+    }, { replace: 'q' in patch });
+  }
+
+  useEffect(() => {
+    if (debouncedSearch !== q) updateParams({ q: debouncedSearch });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
+
+  const [confirm, setConfirm] = useState<ConfirmTarget | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [accessId, setAccessId] = useState<string | null>(null);
+
+  // Department heads only ever see their own department (as the API scopes them).
+  const allUsers = useUserStore((s) => s.users);
+  const matching = useMemo(() => {
+    const needle = q.toLowerCase();
+    return allUsers.filter((u) =>
+      u.status !== 'removed' &&
+      (!isDeptHead || u.departmentId === currentUser?.departmentId) &&
+      (!needle || u.name.toLowerCase().includes(needle) || u.email.toLowerCase().includes(needle)) &&
+      (!isAdmin || !deptFilter || u.departmentId === deptFilter) &&
+      (!roleFilter || u.role === roleFilter) &&
+      (!statusFilter || u.status === statusFilter),
+    );
+  }, [allUsers, q, isAdmin, isDeptHead, currentUser?.departmentId, deptFilter, roleFilter, statusFilter]);
+  const users = matching.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const total = matching.length;
+  const departments = useDepartmentStore((s) => s.departments);
+
+  // The open modals follow the cached list, so they show fresh data after a change.
+  const detailUser = users.find((u) => u.id === detailId) ?? null;
+  const accessUser = users.find((u) => u.id === accessId) ?? null;
+  const setDetailUser = (u: User | null) => setDetailId(u?.id ?? null);
+  const setAccessUser = (u: User | null) => setAccessId(u?.id ?? null);
+
+  const [busy, setBusy] = useState(false);
+
+  // A page past the end (e.g. after removing the last user on it) falls back to the last page.
+  useEffect(() => {
+    if (page > 1 && users.length === 0 && total > 0) {
+      updateParams({ page: String(Math.ceil(total / PAGE_SIZE)) });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, users.length, total]);
+
+  function deptName(u: User): string {
+    return departments.find((d) => d.id === u.departmentId)?.name ?? (u.departmentId ? '—' : 'N/A');
+  }
+
   const deptOptions = [
     { value: '', label: 'All Departments' },
-    ...DEPARTMENTS.map((d) => ({ value: d.id, label: d.name })),
+    ...departments.map((d) => ({ value: d.id, label: d.name })),
   ];
   const roleOptions = [
     { value: '', label: 'All Roles' },
-    ...Object.entries(ROLE_LABELS).map(([value, label]) => ({ value, label })),
+    ...(Object.entries(ROLE_LABELS) as [UserRole, string][])
+      // A department has no root admins or analysts in it.
+      .filter(([value]) => isAdmin || (value !== 'root_admin' && value !== 'analyst'))
+      .map(([value, label]) => ({ value, label })),
   ];
   const statusOptions = [
     { value: '', label: 'All Status' },
@@ -129,56 +216,33 @@ export function UsersPage(): ReactElement {
     { value: 'suspended', label: 'Disabled' },
   ];
 
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase();
-    return allUsers.filter((u) => {
-      if (u.status === 'removed') return false;
-      if (isDeptHead && u.departmentId !== currentUser?.departmentId) return false;
-      if (q && !u.name.toLowerCase().includes(q) && !u.email.toLowerCase().includes(q)) return false;
-      if (deptFilter && u.departmentId !== deptFilter) return false;
-      if (roleFilter && u.role !== roleFilter) return false;
-      if (statusFilter && u.status !== statusFilter) return false;
-      return true;
-    });
-  }, [allUsers, search, deptFilter, roleFilter, statusFilter, isDeptHead, currentUser?.departmentId]);
-
-  const suspendTarget = allUsers.find((u) => u.id === suspendUserId);
-  const removeTarget = allUsers.find((u) => u.id === removeUserId) ?? null;
-
-  async function handleSuspend(): Promise<void> {
-    if (!suspendTarget) return;
-    const disabling = suspendTarget.status === 'active';
+  async function runConfirmed(): Promise<void> {
+    if (!confirm) return;
+    const { kind, user } = confirm;
     setBusy(true);
     try {
-      if (disabling) await usersApi.disable(suspendTarget.id);
-      else await usersApi.enable(suspendTarget.id);
-      toast({ type: 'success', message: `${suspendTarget.name} ${disabling ? 'disabled — signed out everywhere' : 're-enabled'}` });
-      setSuspendUserId(null);
+      if (kind === 'access') {
+        const disabling = user.status === 'active';
+        if (disabling) await usersApi.disable(user.id);
+        else await usersApi.enable(user.id);
+        toast({ type: 'success', message: `${user.name} ${disabling ? 'disabled — signed out everywhere' : 're-enabled'}` });
+      } else if (kind === 'remove') {
+        await usersApi.remove(user.id);
+        toast({ type: 'success', message: `${user.name} was removed` });
+      } else {
+        const res = await usersApi.resetPassword(user.id);
+        toast({ type: res.emailed === false ? 'warning' : 'success', message: res.message });
+      }
+      setConfirm(null);
+      setDetailUser(null);
     } catch (err) {
-      toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to update user' });
+      toast({ type: 'error', message: err instanceof Error ? err.message : 'Something went wrong' });
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleRemove(): Promise<void> {
-    if (!removeTarget) return;
-    setBusy(true);
-    try {
-      await usersApi.remove(removeTarget.id);
-      toast({ type: 'success', message: `${removeTarget.name} was removed` });
-      setRemoveUserId(null);
-    } catch (err) {
-      toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to remove user' });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function handleResetPassword(): void {
-    toast({ type: 'success', message: 'Password reset email sent' });
-    setResetUserId(null);
-  }
+  const canManage = (u: User) => isAdmin && u.id !== currentUser?.id;
 
   const columns: Column<User>[] = [
     {
@@ -195,7 +259,7 @@ export function UsersPage(): ReactElement {
         </button>
       ),
     },
-    { key: 'department', header: 'Department', render: (u) => getDeptName(u.departmentId) },
+    ...(isAdmin ? [{ key: 'department', header: 'Department', render: (u: User) => deptName(u) }] : []),
     { key: 'role', header: 'Role', sortable: true, render: (u) => formatRole(u.role) },
     { key: 'status', header: 'Status', render: (u) => <UserStatusBadge status={u.status} /> },
     ...(isAdmin
@@ -209,7 +273,7 @@ export function UsersPage(): ReactElement {
               <Button
                 size="sm"
                 variant={u.status === 'active' ? 'outline' : 'secondary'}
-                onClick={(e) => { e.stopPropagation(); setSuspendUserId(u.id); }}
+                onClick={(e) => { e.stopPropagation(); setConfirm({ kind: 'access', user: u }); }}
               >
                 {u.status === 'active' ? 'Disable' : 'Enable'}
               </Button>
@@ -228,12 +292,12 @@ export function UsersPage(): ReactElement {
           trigger={<Button variant="ghost" size="sm" aria-label="User actions"><MoreVertical size={15} /></Button>}
           items={[
             { label: 'View Profile', onClick: () => setDetailUser(u) },
-            ...(isAdmin && u.id !== currentUser?.id
+            ...(canManage(u)
               ? [
                   { label: 'Edit role & department', onClick: () => setAccessUser(u), dividerAfter: true },
-                  { label: 'Reset Password', onClick: () => setResetUserId(u.id) },
-                  { label: u.status === 'active' ? 'Disable User' : 'Enable User', onClick: () => setSuspendUserId(u.id), dividerAfter: true },
-                  { label: 'Remove User…', variant: 'danger' as const, onClick: () => setRemoveUserId(u.id) },
+                  { label: 'Reset Password', onClick: () => setConfirm({ kind: 'reset', user: u }) },
+                  { label: u.status === 'active' ? 'Disable User' : 'Enable User', onClick: () => setConfirm({ kind: 'access', user: u }), dividerAfter: true },
+                  { label: 'Remove User…', variant: 'danger' as const, onClick: () => setConfirm({ kind: 'remove', user: u }) },
                 ]
               : []),
           ]}
@@ -242,55 +306,78 @@ export function UsersPage(): ReactElement {
     },
   ];
 
+  const filtered = !!(q || deptFilter || roleFilter || statusFilter);
+  const accessTarget = confirm?.kind === 'access' ? confirm.user : null;
+  const disabling = accessTarget?.status === 'active';
+
   return (
-    <PageWrapper title="Users" subtitle="Manage user accounts, roles, and permissions" actions={isAdmin ? <Button leftIcon={<UserPlus size={16} />} onClick={addModal.open}>Add User</Button> : undefined}>
+    <PageWrapper
+      title={isDeptHead ? 'Team Members' : 'Users'}
+      subtitle={
+        isDeptHead
+          ? `People in ${departments.find((d) => d.id === currentUser?.departmentId)?.name ?? 'your department'} · ${total} ${total === 1 ? 'person' : 'people'}`
+          : `Manage user accounts, roles, and permissions · ${total} ${total === 1 ? 'user' : 'users'}`
+      }
+      actions={isAdmin ? <Button leftIcon={<UserPlus size={16} />} onClick={addModal.open}>Add User</Button> : undefined}
+    >
       <div className="flex items-center gap-3 flex-wrap mb-5">
-        <Input placeholder="Search by name or email…" leftIcon={<Search size={15} />} value={search} onChange={(e) => setSearch(e.target.value)} wrapperClassName={'min-w-65 flex-[1_1_260px]'} />
-        {isAdmin && <Select options={deptOptions} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} wrapperClassName={'min-w-37.5 flex-[0_1_160px]'} />}
-        <Select options={roleOptions} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} wrapperClassName={'min-w-37.5 flex-[0_1_160px]'} />
-        <Select options={statusOptions} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} wrapperClassName={'min-w-37.5 flex-[0_1_160px]'} />
+        <Input placeholder="Search by name or email…" leftIcon={<Search size={15} />} value={search} onChange={(e) => setSearch(e.target.value)} wrapperClassName="min-w-65 flex-[1_1_260px]" aria-label="Search users" />
+        {isAdmin && <Select options={deptOptions} value={deptFilter} onChange={(e) => updateParams({ dept: e.target.value })} wrapperClassName="min-w-37.5 flex-[0_1_160px]" aria-label="Department" />}
+        <Select options={roleOptions} value={roleFilter} onChange={(e) => updateParams({ role: e.target.value })} wrapperClassName="min-w-37.5 flex-[0_1_160px]" aria-label="Role" />
+        <Select options={statusOptions} value={statusFilter} onChange={(e) => updateParams({ status: e.target.value })} wrapperClassName="min-w-37.5 flex-[0_1_160px]" aria-label="Status" />
       </div>
 
       <DataTable<User>
         columns={columns}
-        data={filtered}
+        data={users}
         keyExtractor={(u) => u.id}
-        pageSize={10}
-        emptyState={<EmptyState title="No users found" description={search ? 'Try adjusting your search.' : 'No users have been added yet.'} />}
+        serverPagination={{ page, pageSize: PAGE_SIZE, totalItems: total, onPageChange: (p) => updateParams({ page: String(p) }) }}
+        emptyState={<EmptyState title="No users found" description={filtered ? 'Try adjusting your search or filters.' : 'No users have been added yet.'} />}
       />
 
       <UserDetailModal
-        user={detailUser ? (allUsers.find((u) => u.id === detailUser.id) ?? null) : null}
+        user={detailUser}
+        departmentName={detailUser ? deptName(detailUser) : ''}
         onClose={() => setDetailUser(null)}
-        onToggleAccess={isAdmin && detailUser?.id !== currentUser?.id ? (u) => setSuspendUserId(u.id) : undefined}
-        onRemove={isAdmin && detailUser?.id !== currentUser?.id ? (u) => { setDetailUser(null); setRemoveUserId(u.id); } : undefined}
+        onToggleAccess={detailUser && canManage(detailUser) ? (u) => setConfirm({ kind: 'access', user: u }) : undefined}
+        onRemove={detailUser && canManage(detailUser) ? (u) => { setDetailUser(null); setConfirm({ kind: 'remove', user: u }); } : undefined}
       />
-      <AddUserModal isOpen={addModal.isOpen} onClose={addModal.close} />
 
-      <EditUserAccessModal user={accessUser} departments={DEPARTMENTS} onClose={() => setAccessUser(null)} onSaved={() => {}} />
-      <RemoveUserDialog user={removeTarget} loading={busy} onClose={() => setRemoveUserId(null)} onConfirm={() => void handleRemove()} />
-
-      <ConfirmDialog
-        isOpen={!!suspendUserId}
-        onClose={() => setSuspendUserId(null)}
-        onConfirm={() => void handleSuspend()}
+      {isAdmin && (
+        <>
+          <AddUserModal isOpen={addModal.isOpen} onClose={addModal.close} departments={departments} />
+          <EditUserAccessModal user={accessUser} departments={departments} onClose={() => setAccessUser(null)} />
+        </>
+      )}
+      <RemoveUserDialog
+        user={confirm?.kind === 'remove' ? confirm.user : null}
         loading={busy}
-        title={suspendTarget?.status === 'active' ? 'Disable user?' : 'Enable user?'}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => void runConfirmed()}
+      />
+
+      <ConfirmDialog
+        isOpen={!!accessTarget}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => void runConfirmed()}
+        loading={busy}
+        title={disabling ? 'Disable user?' : 'Enable user?'}
         description={
-          suspendTarget?.status === 'active'
-            ? `${suspendTarget?.name} will be signed out everywhere and won't be able to sign in until re-enabled. Their tickets, department and history stay as they are.`
-            : `${suspendTarget?.name} will be able to sign in again.`
+          disabling
+            ? `${accessTarget?.name} will be signed out everywhere and won't be able to sign in until re-enabled. Their tickets, department and history stay as they are.`
+            : `${accessTarget?.name} will be able to sign in again.`
         }
-        confirmLabel={suspendTarget?.status === 'active' ? 'Disable user' : 'Enable user'}
-        danger={suspendTarget?.status === 'active'}
+        confirmLabel={disabling ? 'Disable user' : 'Enable user'}
+        danger={disabling}
       />
       <ConfirmDialog
-        isOpen={!!resetUserId}
-        onClose={() => setResetUserId(null)}
-        onConfirm={handleResetPassword}
-        title="Reset Password"
-        description="Send a password reset email to this user?"
-        confirmLabel="Send Reset Email"
+        isOpen={confirm?.kind === 'reset'}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => void runConfirmed()}
+        loading={busy}
+        title="Reset password?"
+        description={`${confirm?.user.name} will be signed out and emailed a temporary password at ${confirm?.user.email}. They'll choose a new password the next time they sign in.`}
+        confirmLabel="Reset & email"
       />
     </PageWrapper>
   );

@@ -1,28 +1,34 @@
+import { useMemo } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Building2, Ticket, Users } from 'lucide-react';
-import { PageWrapper } from '../../../components/layout/PageWrapper.js';
-import { Button } from '../../../components/ui/index.js';
-import { EmptyState } from '../../../components/shared/EmptyState.js';
-import { DEPARTMENTS } from '../../../mocks/departments.js';
-import { useModal } from '../../../hooks/useModal.js';
+import { PageWrapper } from '@/components/layout/PageWrapper';
+import { Button } from '@/components/ui/index';
+import { EmptyState } from '@/components/shared/EmptyState';
+import { useModal } from '@/hooks/useModal';
+import { useDepartmentStore, membersOf } from '@/store/departmentStore';
+import { useUserStore } from '@/store/userStore';
 import { DepartmentCard } from './DepartmentCard.js';
 import { CreateDepartmentModal } from './CreateDepartmentModal.js';
 
 export function DepartmentsPage(): ReactElement {
   const navigate = useNavigate();
   const { isOpen, open, close } = useModal();
+  const stored = useDepartmentStore((s) => s.departments);
+  const users = useUserStore((s) => s.users);
+  // Membership lives on each user; memberIds here are the department's people, head included.
+  const departments = useMemo(
+    () => stored.map((d) => ({ ...d, memberIds: membersOf(d.id, users).map((u) => u.id) })),
+    [stored, users],
+  );
 
   function handleCardClick(id: string): void {
     void navigate(`/departments/${id}`);
   }
 
-  const totalDepts = DEPARTMENTS.length;
-  const totalActiveTickets = DEPARTMENTS.reduce((sum, d) => sum + d.activeTicketCount, 0);
-  const totalMembers = DEPARTMENTS.reduce(
-    (sum, d) => sum + d.memberIds.length + 1, // +1 for head
-    0,
-  );
+  const totalDepts = departments.length;
+  const totalActiveTickets = departments.reduce((sum, d) => sum + (d.activeTicketCount ?? 0), 0);
+  const totalMembers = departments.reduce((sum, d) => sum + d.memberIds.length, 0);
 
   const actions = (
     <Button leftIcon={<Plus size={16} />} onClick={open}>
@@ -71,7 +77,7 @@ export function DepartmentsPage(): ReactElement {
         </div>
 
         {/* Department card grid */}
-        {DEPARTMENTS.length === 0 ? (
+        {departments.length === 0 ? (
           <EmptyState
             icon={<Building2 size={40} />}
             title="No departments yet"
@@ -84,7 +90,7 @@ export function DepartmentsPage(): ReactElement {
           />
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,_minmax(280px,_1fr))] gap-5 [@media(max-width:640px)]:grid-cols-[1fr]">
-            {DEPARTMENTS.map((dept) => (
+            {departments.map((dept) => (
               <DepartmentCard key={dept.id} department={dept} onClick={handleCardClick} />
             ))}
           </div>

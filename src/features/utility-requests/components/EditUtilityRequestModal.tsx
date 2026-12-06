@@ -1,16 +1,18 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useForm, Controller, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Modal } from '../../../components/ui/index.js';
-import { Button } from '../../../components/ui/index.js';
-import { Input } from '../../../components/ui/index.js';
-import { Textarea } from '../../../components/ui/index.js';
-import { Select } from '../../../components/ui/index.js';
-import type { UtilityRequest } from '../../../types/index.js';
-import { getUtilityById } from '../../../mocks/utilities.js';
+import { Modal } from '@/components/ui/index.js';
+import { Button } from '@/components/ui/index.js';
+import { Input } from '@/components/ui/index.js';
+import { Textarea } from '@/components/ui/index.js';
+import { Select } from '@/components/ui/index.js';
+import type { UtilityRequest } from '@/types/index.js';
+import { useUtilityStore } from '@/store/utilityStore';
 import { editUtilityRequestSchema } from '../schemas.js';
 import type { EditUtilityRequestFormData } from '../schemas.js';
 import { START_TIME_OPTIONS, DURATION_OPTIONS, computeEndTime } from '../timeOptions.js';
+import { hhmm } from '../types.js';
+import { optionChoice } from '../optionAvailability.js';
 
 function minutesBetween(startTime: string, endTime: string): number {
   const [sh, sm] = startTime.split(':').map(Number);
@@ -30,7 +32,8 @@ interface EditUtilityRequestModalProps {
   isOpen: boolean;
   onClose: () => void;
   request: UtilityRequest;
-  onSave: (data: EditUtilityRequestFormData) => void;
+  /** Resolves to whether the save went through; the modal stays open on failure. */
+  onSave: (data: EditUtilityRequestFormData) => Promise<boolean>;
 }
 
 export function EditUtilityRequestModal({
@@ -39,8 +42,19 @@ export function EditUtilityRequestModal({
   request,
   onSave,
 }: EditUtilityRequestModalProps): ReactElement {
-  const utility = getUtilityById(request.utilityId);
-  const optionChoices = (utility?.options ?? []).map((o) => ({ value: o.id, label: o.name }));
+  const utility = useUtilityStore((s) => s.utilities.find((u) => u.id === request.utilityId));
+  const optionChoices = useMemo<{ value: string; label: string; disabled?: boolean }[]>(() => {
+    if (utility) {
+      // Unavailable options can't be switched to — but the one already booked stays selectable.
+      return utility.options.map((o) => {
+        const choice = optionChoice(o);
+        return o.id === request.utilityOptionId ? { ...choice, disabled: false } : choice;
+      });
+    }
+    return [];
+  }, [utility, request.utilityOptionId]);
+  const startTimeValue = hhmm(request.startTime);
+  const endTimeValue = hhmm(request.endTime);
 
   const {
     register,
@@ -48,26 +62,26 @@ export function EditUtilityRequestModal({
     control,
     reset,
     setValue,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<EditUtilityRequestFormData>({
     resolver: zodResolver(editUtilityRequestSchema),
     values: {
       utilityOptionId: request.utilityOptionId,
       date: request.date,
-      startTime: request.startTime,
-      endTime: request.endTime,
-      details: request.details,
+      startTime: startTimeValue,
+      endTime: endTimeValue,
+      details: request.details ?? '',
     },
   });
 
   const [duration, setDuration] = useState(() =>
-    closestDuration(minutesBetween(request.startTime, request.endTime)),
+    closestDuration(minutesBetween(startTimeValue, endTimeValue)),
   );
   const startTime = useWatch({ control, name: 'startTime' });
 
   useEffect(() => {
-    setDuration(closestDuration(minutesBetween(request.startTime, request.endTime)));
-  }, [request.id, request.startTime, request.endTime]);
+    setDuration(closestDuration(minutesBetween(startTimeValue, endTimeValue)));
+  }, [request.id, startTimeValue, endTimeValue]);
 
   useEffect(() => {
     if (!startTime || !duration) return;
@@ -79,9 +93,8 @@ export function EditUtilityRequestModal({
     onClose();
   }
 
-  function onSubmit(data: EditUtilityRequestFormData): void {
-    onSave(data);
-    handleClose();
+  async function onSubmit(data: EditUtilityRequestFormData): Promise<void> {
+    if (await onSave(data)) handleClose();
   }
 
   return (
@@ -92,10 +105,10 @@ export function EditUtilityRequestModal({
       size="md"
       footer={
         <>
-          <Button variant="secondary" onClick={handleClose}>
+          <Button variant="secondary" onClick={handleClose} disabled={isSubmitting}>
             Cancel
           </Button>
-          <Button type="submit" form="edit-utility-request-form">
+          <Button type="submit" form="edit-utility-request-form" loading={isSubmitting}>
             Save Changes
           </Button>
         </>

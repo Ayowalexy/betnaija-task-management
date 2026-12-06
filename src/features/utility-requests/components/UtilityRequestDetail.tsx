@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { ArrowLeft, CheckCircle2, XCircle, Ban, Pencil, PackageCheck } from 'lucide-react';
 import { Button } from '../../../components/ui/index.js';
 import { Avatar } from '../../../components/ui/index.js';
@@ -10,14 +10,14 @@ import { ConfirmDialog } from '../../../components/shared/ConfirmDialog.js';
 import { DataTable } from '../../../components/shared/DataTable.js';
 import type { Column } from '../../../components/shared/DataTable.js';
 import { useUtilityRequestStore } from '../../../store/utilityRequestStore.js';
+import { useUtilityStore } from '../../../store/utilityStore.js';
 import { useAuthStore } from '../../../store/authStore.js';
 import { useModal } from '../../../hooks/useModal.js';
-import { useToast } from '../../../hooks/useToast.js';
-import { getDeptById } from '../../../mocks/departments.js';
+import { useDepartmentStore } from '../../../store/departmentStore.js';
 import { getUserById } from '../../../mocks/users.js';
-import { getUtilityById } from '../../../mocks/utilities.js';
 import { useUtilityRequestActions } from '../hooks/useUtilityRequestActions.js';
 import { STATUS_LABELS, getUtilityRequestStatusVariant } from '../types.js';
+import type { EditUtilityRequestFormData } from '../schemas.js';
 import { UtilityRequestCommentThread } from './UtilityRequestCommentThread.js';
 import { RejectRequestModal } from './RejectRequestModal.js';
 import { EditUtilityRequestModal } from './EditUtilityRequestModal.js';
@@ -34,19 +34,21 @@ const LOG_ACTION_LABELS: Record<UtilityRequestLogEntry['action'], string> = {
   rejected: 'Rejected',
   cancelled: 'Cancelled',
   completed: 'Completed',
+  commented: 'Commented',
+  comment_edited: 'Edited a comment',
+  comment_deleted: 'Deleted a comment',
 };
 
 export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
   const navigate = useNavigate();
   const requests = useUtilityRequestStore((s) => s.requests);
-  const updateRequest = useUtilityRequestStore((s) => s.updateRequest);
-  const addLogEntry = useUtilityRequestStore((s) => s.addLogEntry);
+  const utilities = useUtilityStore((s) => s.utilities);
+  const departments = useDepartmentStore((s) => s.departments);
   const currentUser = useAuthStore((s) => s.currentUser);
-  const { approveRequest, rejectRequest, cancelRequest, completeRequest } = useUtilityRequestActions();
-  const { toast } = useToast();
+  const { approveRequest, rejectRequest, cancelRequest, completeRequest, updateRequest } = useUtilityRequestActions();
   const rejectModal = useModal();
   const editModal = useModal();
-  const [confirm, setConfirm] = useState<'approve' | 'complete' | 'cancel' | null>(null);
+  const [confirm, setConfirm] = useState<{ kind: 'approve' | 'complete' | 'cancel'; busy: boolean } | null>(null);
 
   const request = requests.find((r) => r.id === requestId);
 
@@ -61,11 +63,13 @@ export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
     );
   }
 
-  const utility = getUtilityById(request.utilityId);
+  const utility = utilities.find((u) => u.id === request.utilityId);
   const option = utility?.options.find((o) => o.id === request.utilityOptionId);
-  const dept = getDeptById(request.departmentId);
+  const dept = departments.find((d) => d.id === request.departmentId);
   const requestor = getUserById(request.requestorId);
 
+  // Mirrors utility-requests.service.ts in the API build: approve/reject/complete need root admin or
+  // the head of the request's department; edit/cancel are the requestor's alone, while pending or approved.
   const role = currentUser?.role;
   const isRequestor = currentUser?.id === request.requestorId;
   const isDeptHead = role === 'dept_head' && currentUser?.departmentId === request.departmentId;
@@ -75,8 +79,9 @@ export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
   const canApprove = isApprover && request.status === 'pending';
   const canReject = isApprover && request.status === 'pending';
   const canComplete = isApprover && request.status === 'approved';
-  const canCancel = isRequestor && (request.status === 'pending' || request.status === 'approved');
-  const canEdit = isRequestor && (request.status === 'pending' || request.status === 'approved');
+  const isOpen = request.status === 'pending' || request.status === 'approved';
+  const canCancel = isRequestor && isOpen;
+  const canEdit = isRequestor && isOpen;
 
   const CONFIRM_COPY = {
     approve: {
@@ -99,28 +104,17 @@ export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
     },
   } as const;
 
-  function runConfirmed(): void {
-    if (confirm === 'approve') approveRequest(request!.id);
-    if (confirm === 'complete') completeRequest(request!.id);
-    if (confirm === 'cancel') cancelRequest(request!.id);
+  async function runConfirmed(): Promise<void> {
+    if (!confirm) return;
+    setConfirm({ ...confirm, busy: true });
+    if (confirm.kind === 'approve') await approveRequest(request!.id);
+    if (confirm.kind === 'complete') await completeRequest(request!.id);
+    if (confirm.kind === 'cancel') await cancelRequest(request!.id);
     setConfirm(null);
   }
 
-  function handleReject(reason: string): void {
-    rejectRequest(request!.id, reason);
-  }
-
-  function handleSaveEdit(data: { utilityOptionId: string; date: string; startTime: string; endTime: string; details: string }): void {
-    if (!currentUser) return;
-    updateRequest(request!.id, data);
-    addLogEntry(request!.id, {
-      id: `url-${request!.id}-${Date.now()}`,
-      timestamp: new Date().toISOString(),
-      actorId: currentUser.id,
-      action: 'updated',
-      note: 'Request details updated by requester.',
-    });
-    toast({ type: 'success', message: 'Request updated.' });
+  function handleSaveEdit(data: EditUtilityRequestFormData): Promise<boolean> {
+    return updateRequest(request!.id, data);
   }
 
   const logColumns: Column<UtilityRequestLogEntry>[] = [
@@ -128,7 +122,6 @@ export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
       key: 'timestamp',
       header: 'Time',
       width: '170px',
-      sortable: true,
       render: (entry) => (
         <span className="text-xs text-text-tertiary whitespace-nowrap">{format(new Date(entry.timestamp), 'MMM d, yyyy · HH:mm')}</span>
       ),
@@ -145,8 +138,8 @@ export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
     {
       key: 'action',
       header: 'Action',
-      width: '130px',
-      render: (entry) => <span className="text-sm font-medium text-text-primary">{LOG_ACTION_LABELS[entry.action]}</span>,
+      width: '150px',
+      render: (entry) => <span className="text-sm font-medium text-text-primary">{LOG_ACTION_LABELS[entry.action] ?? entry.action}</span>,
     },
     {
       key: 'note',
@@ -214,17 +207,18 @@ export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
               ) : '—'}
             </span>
             <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider flex items-center">Date</span>
-            <span className="text-sm text-text-secondary flex items-center">{format(new Date(request.date), 'EEEE, MMM d, yyyy')}</span>
+            <span className="text-sm text-text-secondary flex items-center">{format(parseISO(request.date), 'EEEE, MMM d, yyyy')}</span>
             <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider flex items-center">Time</span>
             <span className="text-sm text-text-secondary flex items-center">{request.startTime} – {request.endTime}</span>
             <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider flex items-center">Requested</span>
             <span className="text-sm text-text-secondary flex items-center">{format(new Date(request.createdAt), 'MMM d, yyyy · HH:mm')}</span>
           </div>
 
-          {/* Action bar */}
+          {/* Action bar — only what this user is allowed to do */}
+          {(canApprove || canReject || canComplete || canCancel) && (
           <div className="flex flex-wrap gap-3 border-t border-t-border-default pt-4">
             {canApprove && (
-              <Button leftIcon={<CheckCircle2 size={14} />} onClick={() => setConfirm('approve')}>
+              <Button leftIcon={<CheckCircle2 size={14} />} onClick={() => setConfirm({ kind: 'approve', busy: false })}>
                 Approve
               </Button>
             )}
@@ -234,21 +228,22 @@ export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
               </Button>
             )}
             {canComplete && (
-              <Button variant="secondary" leftIcon={<PackageCheck size={14} />} onClick={() => setConfirm('complete')}>
+              <Button variant="secondary" leftIcon={<PackageCheck size={14} />} onClick={() => setConfirm({ kind: 'complete', busy: false })}>
                 Mark Completed
               </Button>
             )}
             {canCancel && (
-              <Button variant="ghost" leftIcon={<Ban size={14} />} onClick={() => setConfirm('cancel')}>
+              <Button variant="ghost" leftIcon={<Ban size={14} />} onClick={() => setConfirm({ kind: 'cancel', busy: false })}>
                 Cancel Request
               </Button>
             )}
           </div>
+          )}
         </div>
 
         {/* Right Panel */}
         <div className="bg-bg-elevated border border-border-default rounded-lg p-5 h-[calc(100vh_-_220px)] min-h-125 sticky top-6 overflow-hidden flex flex-col">
-          <UtilityRequestCommentThread requestId={request.id} comments={request.comments} />
+          <UtilityRequestCommentThread requestId={request.id} />
         </div>
       </div>
 
@@ -266,17 +261,18 @@ export function UtilityRequestDetail({ requestId }: UtilityRequestDetailProps) {
         />
       </div>
 
-      <RejectRequestModal isOpen={rejectModal.isOpen} onClose={rejectModal.close} onReject={handleReject} />
+      <RejectRequestModal isOpen={rejectModal.isOpen} onClose={rejectModal.close} onReject={(reason) => rejectRequest(request.id, reason)} />
       {confirm && (
         <ConfirmDialog
           isOpen
-          onClose={() => setConfirm(null)}
-          onConfirm={runConfirmed}
-          title={CONFIRM_COPY[confirm].title}
-          description={CONFIRM_COPY[confirm].description}
-          confirmLabel={CONFIRM_COPY[confirm].confirm}
-          cancelLabel={confirm === 'cancel' ? 'Keep request' : 'Cancel'}
-          danger={CONFIRM_COPY[confirm].danger}
+          onClose={() => !confirm.busy && setConfirm(null)}
+          onConfirm={() => void runConfirmed()}
+          loading={confirm.busy}
+          title={CONFIRM_COPY[confirm.kind].title}
+          description={CONFIRM_COPY[confirm.kind].description}
+          confirmLabel={CONFIRM_COPY[confirm.kind].confirm}
+          cancelLabel={confirm.kind === 'cancel' ? 'Keep request' : 'Cancel'}
+          danger={CONFIRM_COPY[confirm.kind].danger}
         />
       )}
       <EditUtilityRequestModal

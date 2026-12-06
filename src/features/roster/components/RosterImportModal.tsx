@@ -1,12 +1,12 @@
 import { cn } from '@/lib/cn';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent, ReactElement } from 'react';
 import { addDays, format, startOfWeek } from 'date-fns';
 import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Button, Modal } from '@/components/ui/index';
 import { useToast } from '@/hooks/useToast';
-import { usersApi } from '@/services/users';
-import { rosterApi } from '@/services/roster';
+import { useUserStore } from '@/store/userStore';
+import { rosterApi, rowErrors } from '@/services/roster';
 import type { User } from '@/types/index';
 import { parseRosterRows, SAMPLE_HEADERS } from '../rosterImport';
 import type { ParsedShiftRow } from '../rosterImport';
@@ -16,28 +16,31 @@ interface Props {
   onClose: () => void;
   departmentId: string;
   departmentName?: string;
-  onImported: () => void;
   /** Week the sample sheet is dated for (defaults to next week). */
   sampleWeekStart?: Date;
 }
 
 const MAX_ROWS = 1000;
 
-export function RosterImportModal({ isOpen, onClose, departmentId, departmentName, onImported, sampleWeekStart }: Props): ReactElement {
+export function RosterImportModal({ isOpen, onClose, departmentId, departmentName, sampleWeekStart }: Props): ReactElement {
   const { toast } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [members, setMembers] = useState<User[]>([]);
+  // Every member (disabled ones too) so a disabled person's row says so rather than "not a member".
+  const users = useUserStore((s) => s.users);
+  const members = useMemo<User[]>(
+    () => users.filter((u) => u.departmentId === departmentId && u.status !== 'removed'),
+    [users, departmentId],
+  );
   const [fileName, setFileName] = useState<string | null>(null);
   const [rows, setRows] = useState<ParsedShiftRow[]>([]);
   const [parsing, setParsing] = useState(false);
-  const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
+  const [importing, setImporting] = useState(false);
   const [dragOver, setDragOver] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     setRows([]);
     setFileName(null);
-    usersApi.list({ departmentId, limit: 500 }).then((r) => setMembers(r.data)).catch(() => {});
   }, [isOpen, departmentId]);
 
   const valid = rows.filter((r) => !r.error);
@@ -114,26 +117,35 @@ export function RosterImportModal({ isOpen, onClose, departmentId, departmentNam
     if (f) void handleFile(f);
   }
 
+  /**
+   * One all-or-nothing call, like the API build. If any row is rejected (overlaps an existing shift
+   * or an earlier row, not a member, disabled…) nothing is saved, and the per-row errors are
+   * written back onto those rows.
+   */
   async function handleImport() {
-    setImporting({ done: 0, total: valid.length });
-    const failures: ParsedShiftRow[] = [];
-    for (const [i, r] of valid.entries()) {
-      try {
-        await rosterApi.create({ userId: r.userId!, departmentId, date: r.date, startTime: r.startTime, endTime: r.endTime });
-      } catch (err) {
-        failures.push({ ...r, error: err instanceof Error ? err.message : 'Rejected by server' });
-      }
-      setImporting({ done: i + 1, total: valid.length });
-    }
-    setImporting(null);
-    const ok = valid.length - failures.length;
-    if (ok) onImported();
-    if (!failures.length) {
-      toast({ type: 'success', message: `Imported ${ok} shift${ok === 1 ? '' : 's'}.` });
+    if (!valid.length) return;
+    setImporting(true);
+    try {
+      const { created } = await rosterApi.importShifts(
+        departmentId,
+        valid.map((r) => ({ userId: r.userId!, date: r.date, startTime: r.startTime, endTime: r.endTime })),
+      );
+      toast({ type: 'success', message: `Imported ${created} shift${created === 1 ? '' : 's'}.` });
       onClose();
-    } else {
-      toast({ type: 'error', message: `Imported ${ok}, ${failures.length} failed — see the rows below.` });
-      setRows([...rows.filter((r) => r.error), ...failures]);
+    } catch (err) {
+      const byIndex = rowErrors(err);
+      if (byIndex.size) {
+        const sent = new Map(valid.map((r, i) => [r, byIndex.get(i) ?? null]));
+        setRows((prev) => prev.map((r) => (sent.has(r) && sent.get(r) ? { ...r, error: sent.get(r)! } : r)));
+        toast({
+          type: 'error',
+          message: `Nothing was imported — ${byIndex.size} row${byIndex.size === 1 ? '' : 's'} need fixing (see below).`,
+        });
+      } else {
+        toast({ type: 'error', message: err instanceof Error ? err.message : 'Import failed — nothing was saved.' });
+      }
+    } finally {
+      setImporting(false);
     }
   }
 
@@ -146,9 +158,9 @@ export function RosterImportModal({ isOpen, onClose, departmentId, departmentNam
       closeOnBackdrop={!importing}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={!!importing}>Cancel</Button>
-          <Button onClick={handleImport} disabled={!valid.length || !!importing} loading={!!importing}>
-            {importing ? `Importing ${importing.done}/${importing.total}…` : `Import ${valid.length} shift${valid.length === 1 ? '' : 's'}`}
+          <Button variant="secondary" onClick={onClose} disabled={importing}>Cancel</Button>
+          <Button onClick={() => void handleImport()} disabled={!valid.length || importing} loading={importing}>
+            {importing ? 'Importing…' : `Import ${valid.length} shift${valid.length === 1 ? '' : 's'}`}
           </Button>
         </>
       }

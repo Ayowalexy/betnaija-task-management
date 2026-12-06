@@ -99,6 +99,7 @@ export function Sidebar(): ReactElement {
         { label: 'Dept Tickets', to: '/tickets', icon: <Ticket size={18} /> },
         { label: 'Utility Request', to: '/utility-requests', icon: <ClipboardList size={18} /> },
         { label: 'Team Roster', to: '/roster', icon: <Calendar size={18} /> },
+        { label: 'Department Utilities', to: '/department-utilities', icon: <Wrench size={18} /> },
         { label: 'Team Members', to: '/team', icon: <Users size={18} /> },
         { label: 'Analytics', to: '/analytics', icon: <BarChart3 size={18} /> },
         { label: 'Chat', to: '/chat', icon: <MessageSquare size={18} />, badge: unreadChats },

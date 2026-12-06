@@ -1,21 +1,19 @@
-import { useUserStore } from '@/store/userStore';
-import { recordAudit } from '@/store/auditStore';
-import type { User } from '@/types/index';
 import type { ReactElement } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Modal } from '../../../components/ui/index.js';
-import { Button } from '../../../components/ui/index.js';
-import { Input } from '../../../components/ui/index.js';
-import { Select } from '../../../components/ui/index.js';
-import { useToast } from '../../../hooks/useToast.js';
-import { DEPARTMENTS } from '../../../mocks/departments.js';
-import { createUserSchema } from '../schemas.js';
-import type { CreateUserFormData } from '../schemas.js';
+import { Mail } from 'lucide-react';
+import { Modal, Button, Input, Select } from '@/components/ui/index';
+import { useToast } from '@/hooks/useToast';
+import { usersApi } from '@/services/users';
+import { DEPARTMENTLESS_ROLES } from '@/lib/roles';
+import type { Department } from '@/types/index';
+import { createUserSchema } from '../schemas';
+import type { CreateUserFormData } from '../schemas';
 
 interface AddUserModalProps {
   isOpen: boolean;
   onClose: () => void;
+  departments: Department[];
 }
 
 const roleOptions = [
@@ -25,11 +23,7 @@ const roleOptions = [
   { value: 'analyst', label: 'Insights Analyst — read-only reports & analytics' },
 ];
 
-const COLORS = ['#4F6EF7', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#0ea5e9'];
-
-const deptOptions = DEPARTMENTS.map((d) => ({ value: d.id, label: d.name }));
-
-export function AddUserModal({ isOpen, onClose }: AddUserModalProps): ReactElement {
+export function AddUserModal({ isOpen, onClose, departments }: AddUserModalProps): ReactElement {
   const { toast } = useToast();
 
   const {
@@ -45,39 +39,33 @@ export function AddUserModal({ isOpen, onClose }: AddUserModalProps): ReactEleme
 
   const selectedRole = useWatch({ control, name: 'role' });
   // Root admins and analysts work across the whole organisation, not inside one department.
-  const isRootAdmin = selectedRole === 'root_admin' || selectedRole === 'analyst';
+  const departmentless = DEPARTMENTLESS_ROLES.includes(selectedRole);
 
   function handleClose(): void {
     reset();
     onClose();
   }
 
-  function onSubmit(data: CreateUserFormData): void {
-    const users = useUserStore.getState().users;
-    if (users.some((u) => u.email.toLowerCase() === data.email.toLowerCase())) {
-      toast({ type: 'error', message: 'A user with this email already exists.' });
-      return;
+  async function onSubmit(data: CreateUserFormData): Promise<void> {
+    try {
+      // The API build generates a temporary password and emails it with the invitation;
+      // the mock service just adds the person (first sign-in still runs the setup flow).
+      const created = await usersApi.create({
+        name: data.name.trim(),
+        email: data.email.trim(),
+        role: data.role,
+        departmentId: departmentless ? null : data.departmentId || null,
+      });
+      if (created.emailed === false) {
+        toast({ type: 'warning', message: `${created.name} was added, but the invitation email could not be sent. Check the SMTP settings, then use Reset Password to resend.` });
+      } else {
+        toast({ type: 'success', message: `${created.name} was invited — a setup email is on its way to ${created.email}.` });
+      }
+      reset();
+      onClose();
+    } catch (err) {
+      toast({ type: 'error', message: err instanceof Error ? err.message : 'Failed to create user' });
     }
-    const parts = data.name.trim().split(/\s+/);
-    const user: User = {
-      id: `u-${Date.now().toString(36)}`,
-      name: data.name.trim(),
-      email: data.email,
-      role: data.role,
-      departmentId: isRootAdmin ? null : data.departmentId,
-      status: 'active',
-      avatarInitials: (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0].slice(0, 2)).toUpperCase(),
-      avatarColor: COLORS[users.length % COLORS.length],
-      joinDate: new Date().toISOString(),
-      lastLogin: null,
-      isOnline: false,
-      isFirstLogin: true,
-      notificationPrefs: { email: true, teams: false, whatsapp: false },
-    };
-    useUserStore.getState().addUser(user);
-    recordAudit({ action: 'create', entityType: 'user', entityId: user.id, body: { name: user.name, email: user.email, role: user.role } });
-    toast({ type: 'success', message: 'User added' });
-    handleClose();
   }
 
   const footer = (
@@ -115,12 +103,16 @@ export function AddUserModal({ isOpen, onClose }: AddUserModalProps): ReactEleme
         />
         <Select
           label="Department"
-          placeholder={isRootAdmin ? 'Not applicable — organisation-wide role' : 'Select a department'}
-          options={deptOptions}
-          disabled={isRootAdmin}
+          placeholder={departmentless ? 'Not applicable — organisation-wide role' : 'Select a department'}
+          options={departments.map((d) => ({ value: d.id, label: d.name }))}
+          disabled={departmentless}
           error={errors.departmentId?.message}
           {...register('departmentId')}
         />
+        <p className="flex items-start gap-2 rounded-md bg-bg-subtle px-3 py-2.5 text-xs leading-relaxed text-text-secondary">
+          <Mail size={14} className="mt-px shrink-0 text-text-tertiary" aria-hidden="true" />
+          They'll get an email with a temporary password. On first sign-in they confirm their email with a code and choose their own password.
+        </p>
       </form>
     </Modal>
   );

@@ -21,7 +21,7 @@ interface ProfileHeaderProps {
 /** Cover band, large avatar, identity and at-a-glance stats. */
 export function ProfileHeader({ user, departmentName, stats }: ProfileHeaderProps): ReactElement {
   const { toast } = useToast();
-  const changePhoto = () => toast({ type: 'info', message: 'Photo upload is not available in the demo — pick an avatar colour under Personal info.' });
+  const changePhoto = () => toast({ type: 'info', message: 'Photo upload is not available yet — pick an avatar colour under Personal info.' });
 
   return (
     <section className="overflow-hidden rounded-xl border border-border-default bg-bg-elevated shadow-(--shadow-sm)">

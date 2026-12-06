@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ReactElement } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Trash2, Save, ListChecks, CalendarCheck2, CalendarOff } from 'lucide-react';
 import { PageWrapper } from '../../../components/layout/PageWrapper.js';
 import { Tabs } from '../../../components/ui/index.js';
@@ -23,6 +23,8 @@ const TABS = [
   { id: 'options', label: 'Options' },
   { id: 'settings', label: 'Settings' },
 ];
+const TAB_IDS = TABS.map((t) => t.id);
+const DEFAULT_TAB = TAB_IDS[0];
 
 const PROVIDER_OPTIONS = [
   { value: 'google', label: 'Google Calendar' },
@@ -53,7 +55,17 @@ export function UtilityDetailPage(): ReactElement {
   const addOption = useUtilityStore((s) => s.addOption);
   const removeOption = useUtilityStore((s) => s.removeOption);
 
-  const [activeTab, setActiveTab] = useState('overview');
+  const [searchParams, setSearchParams] = useSearchParams();
+  // The open tab lives in the URL (?tab=) so reloads and shared links keep it.
+  const rawTab = searchParams.get('tab');
+  const activeTab = rawTab && TAB_IDS.includes(rawTab) ? rawTab : DEFAULT_TAB;
+  function setActiveTab(tab: string): void {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', tab);
+      return next;
+    });
+  }
   const [description, setDescription] = useState('');
   const [newOptionName, setNewOptionName] = useState('');
   const [removeOptionId, setRemoveOptionId] = useState<string | null>(null);
@@ -86,7 +98,13 @@ export function UtilityDetailPage(): ReactElement {
   function handleAddOption(): void {
     const name = newOptionName.trim();
     if (!name) return;
-    addOption(utility!.id, { id: `opt-${utility!.id}-${Date.now()}`, name });
+    addOption(utility!.id, {
+      id: `opt-${utility!.id}-${Date.now()}`,
+      name,
+      isAvailable: true,
+      unavailableUntil: null,
+      unavailableReason: null,
+    });
     setNewOptionName('');
     toast({ type: 'success', message: 'Option added' });
   }
