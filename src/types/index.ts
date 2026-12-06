@@ -64,10 +64,13 @@ export interface User {
   lastLogin: string | null; // ISO date
   isOnline: boolean;
   isFirstLogin: boolean;
+  /** Optional contact number (profile; needed for WhatsApp/SMS notifications). */
+  phoneNumber?: string | null;
   notificationPrefs: {
     email: boolean;
     teams: boolean;
     whatsapp: boolean;
+    sms?: boolean;
   };
 }
 

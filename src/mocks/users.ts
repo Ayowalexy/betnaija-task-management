@@ -14,6 +14,7 @@ export const USERS: User[] = [
     lastLogin: '2026-06-26T08:15:00.000Z',
     isOnline: true,
     isFirstLogin: false,
+    phoneNumber: '+2348035550142',
     notificationPrefs: { email: true, teams: true, whatsapp: false },
   },
   {
@@ -74,6 +75,7 @@ export const USERS: User[] = [
     lastLogin: '2026-06-25T14:00:00.000Z',
     isOnline: false,
     isFirstLogin: false,
+    phoneNumber: '+2348091234567',
     notificationPrefs: { email: true, teams: false, whatsapp: false },
   },
   {
@@ -89,6 +91,7 @@ export const USERS: User[] = [
     lastLogin: '2026-06-26T08:00:00.000Z',
     isOnline: true,
     isFirstLogin: false,
+    phoneNumber: '+2347062223344',
     notificationPrefs: { email: true, teams: true, whatsapp: false },
   },
   {

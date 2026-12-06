@@ -29,7 +29,50 @@ function assertManageable(id: string) {
   return target;
 }
 
+const AVATAR_COLORS = ['#4F6EF7', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#0ea5e9'];
+
+export interface CreateUserPayload {
+  name: string;
+  email: string;
+  role: UserRole;
+  departmentId: string | null;
+}
+
 export const usersApi = {
+  /** Adds a user. The API build also emails an invitation; the mock reports it as sent. */
+  create: async (payload: CreateUserPayload): Promise<User & { emailed: boolean }> => {
+    const all = users();
+    if (all.some((u) => u.email.toLowerCase() === payload.email.toLowerCase())) {
+      throw new Error('A user with this email already exists.');
+    }
+    const parts = payload.name.trim().split(/\s+/);
+    const user: User = {
+      id: `u-${Date.now().toString(36)}`,
+      name: payload.name.trim(),
+      email: payload.email.trim(),
+      role: payload.role,
+      departmentId: payload.departmentId,
+      status: 'active',
+      avatarInitials: (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : parts[0].slice(0, 2)).toUpperCase(),
+      avatarColor: AVATAR_COLORS[all.length % AVATAR_COLORS.length],
+      joinDate: new Date().toISOString(),
+      lastLogin: null,
+      isOnline: false,
+      isFirstLogin: true,
+      notificationPrefs: { email: true, teams: false, whatsapp: false },
+    };
+    useUserStore.getState().addUser(user);
+    recordAudit({ action: 'create', entityType: 'user', entityId: user.id, body: { name: user.name, email: user.email, role: user.role } });
+    return mockDelay({ ...user, emailed: true });
+  },
+
+  /** Same response shape as PATCH /users/:id/reset-password. */
+  resetPassword: async (id: string): Promise<{ message: string; emailed: boolean }> => {
+    const u = find(id);
+    recordAudit({ action: 'reset_password', entityType: 'user', entityId: id });
+    return mockDelay({ message: `Password reset. ${u.name} has been emailed a temporary password.`, emailed: true });
+  },
+
   list: (params: { search?: string; departmentId?: string; role?: string; status?: string; page?: number; limit?: number } = {}): Promise<PaginatedResponse<User>> => {
     const q = params.search?.toLowerCase();
     const rows = users().filter((u) =>
