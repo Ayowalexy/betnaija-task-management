@@ -4,14 +4,17 @@ import { Link, useNavigate } from 'react-router-dom';
 import { formatDistanceToNow, format, addDays, isToday } from 'date-fns';
 import { Ticket, Plus, Calendar, Bell, Inbox, AlertCircle, CheckCircle2, Clock, ArrowRight } from 'lucide-react';
 import { useAuthStore } from '../../../store/authStore';
-import { TICKETS } from '../../../mocks/tickets';
+import { useTicketStore } from '../../../store/ticketStore';
 import { useRosterStore } from '../../../store/rosterStore';
-import { NOTIFICATIONS } from '../../../mocks/notifications';
+import { useMyNotifications } from '../../../store/notificationStore';
+import { queryTickets } from '../../../services/tickets';
 import { Badge, getStatusVariant, getPriorityVariant } from '../../../components/ui/index';
 import { Button } from '../../../components/ui/index';
 import { Avatar } from '../../../components/ui/index';
 import { PageWrapper } from '../../../components/layout/PageWrapper';
-import type { Notification } from '../../../types/index';
+import type { Notification, Ticket as TicketType } from '../../../types/index';
+
+const NON_TERMINAL: TicketType['status'][] = ['open', 'in_progress', 'pending', 'transferred', 'escalated', 'defaulted'];
 
 function localDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -45,24 +48,26 @@ export function TeamMemberDashboard() {
   const navigate = useNavigate();
   const currentUser = useAuthStore((s) => s.currentUser);
   const shifts = useRosterStore((s) => s.shifts);
+  const tickets = useTicketStore((s) => s.tickets);
+  const { notifications, unreadCount } = useMyNotifications();
   const [now] = useState(() => new Date());
   if (!currentUser) return null;
 
   const firstName = currentUser.name.split(' ')[0];
 
-  const myOpenTickets = TICKETS.filter(
-    (t) => t.assigneeId === currentUser.id && t.status !== 'resolved' && t.status !== 'closed' && t.status !== 'rejected'
-  );
-  const myCreatedTickets = TICKETS.filter((t) => t.requestorId === currentUser.id);
+  // The first five of each list plus exact totals (the same query the ticket list uses).
+  const openPage = queryTickets(tickets, currentUser, { assigneeId: currentUser.id, statuses: NON_TERMINAL, limit: 5 });
+  const createdPage = queryTickets(tickets, currentUser, { requestorId: currentUser.id, limit: 5 });
+  const myOpenTickets = openPage.data;
+  const myOpenTotal = openPage.total;
+  const myCreatedTickets = createdPage.data;
+  const myCreatedTotal = createdPage.total;
   const today = localDate(now);
   const weekEnd = localDate(addDays(now, 7));
   const upcomingShifts = shifts
     .filter((s) => s.userId === currentUser.id && s.date >= today && s.date <= weekEnd)
     .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
-  const recentNotifs = NOTIFICATIONS.filter((n) => n.userId === currentUser.id)
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    .slice(0, 4);
-  const unreadCount = recentNotifs.filter((n) => !n.isRead).length;
+  const recentNotifs: Notification[] = notifications.slice(0, 4);
 
   return (
     <PageWrapper title="My Dashboard" subtitle="">
@@ -92,12 +97,12 @@ export function TeamMemberDashboard() {
         <div className="grid grid-cols-4 gap-4 [@media(max-width:900px)]:grid-cols-2 [@media(max-width:600px)]:grid-cols-2">
           <div className="flex flex-col items-start gap-2 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm)">
             <div className={cn('flex items-center justify-center w-9 h-9 rounded-md shrink-0', 'bg-status-open-bg text-status-open')}><Ticket size={18} /></div>
-            <span className="text-xl font-bold text-text-primary leading-none">{myOpenTickets.length}</span>
+            <span className="text-xl font-bold text-text-primary leading-none">{myOpenTotal}</span>
             <span className="text-xs text-text-tertiary font-medium">Open Tickets</span>
           </div>
           <div className="flex flex-col items-start gap-2 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm)">
             <div className={cn('flex items-center justify-center w-9 h-9 rounded-md shrink-0', 'bg-status-transferred-bg text-status-transferred')}><Plus size={18} /></div>
-            <span className="text-xl font-bold text-text-primary leading-none">{myCreatedTickets.length}</span>
+            <span className="text-xl font-bold text-text-primary leading-none">{myCreatedTotal}</span>
             <span className="text-xs text-text-tertiary font-medium">Tickets Created</span>
           </div>
           <div className="flex flex-col items-start gap-2 py-4 px-5 bg-bg-elevated border border-border-default rounded-lg shadow-(--shadow-sm)">
@@ -123,7 +128,7 @@ export function TeamMemberDashboard() {
               <div className="flex items-center justify-between mb-4">
                 <span className="text-sm font-semibold text-text-primary">My Open Tickets</span>
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center justify-center min-w-5 h-5 py-0 px-1 bg-bg-muted rounded-full text-xs font-semibold text-text-secondary">{myOpenTickets.length}</span>
+                  <span className="inline-flex items-center justify-center min-w-5 h-5 py-0 px-1 bg-bg-muted rounded-full text-xs font-semibold text-text-secondary">{myOpenTotal}</span>
                   <Link to="/tickets" className="inline-flex items-center gap-[3px] text-xs text-primary no-underline font-medium whitespace-nowrap hover:underline">View all <ArrowRight size={12} /></Link>
                 </div>
               </div>
@@ -155,7 +160,7 @@ export function TeamMemberDashboard() {
               <div className="flex items-center justify-between mb-4">
                 <span className="text-sm font-semibold text-text-primary">Tickets I Created</span>
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center justify-center min-w-5 h-5 py-0 px-1 bg-bg-muted rounded-full text-xs font-semibold text-text-secondary">{myCreatedTickets.length}</span>
+                  <span className="inline-flex items-center justify-center min-w-5 h-5 py-0 px-1 bg-bg-muted rounded-full text-xs font-semibold text-text-secondary">{myCreatedTotal}</span>
                   <Link to="/tickets" className="inline-flex items-center gap-[3px] text-xs text-primary no-underline font-medium whitespace-nowrap hover:underline">View all <ArrowRight size={12} /></Link>
                 </div>
               </div>
@@ -199,7 +204,7 @@ export function TeamMemberDashboard() {
               ) : (
                 <div className="flex flex-col gap-3">
                   {upcomingShifts.map((s) => {
-                    const d = new Date(s.date);
+                    const d = new Date(`${s.date}T00:00:00`);
                     const todayShift = isToday(d);
                     return (
                       <div key={s.id} className="flex items-center gap-3 p-3 bg-bg-subtle rounded-md">
@@ -241,7 +246,7 @@ export function TeamMemberDashboard() {
                       </div>
                       <div className="flex-1 min-w-0 flex flex-col gap-0.5">
                         <span className="text-sm font-semibold text-text-primary block">{n.title}</span>
-                        <span className="text-xs text-text-secondary block overflow-hidden text-ellipsis whitespace-nowrap">{n.message.slice(0, 60)}…</span>
+                        <span className="text-xs text-text-secondary block overflow-hidden text-ellipsis whitespace-nowrap">{n.message}</span>
                         <span className="text-xs text-text-tertiary block">
                           {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}
                         </span>

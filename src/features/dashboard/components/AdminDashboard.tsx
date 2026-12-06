@@ -1,32 +1,76 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Ticket, AlertCircle, Clock, Activity, Download } from 'lucide-react';
 import {
   ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
   BarChart, Bar, PieChart, Pie, Cell, Legend,
 } from 'recharts';
-import { ANALYTICS } from '../../../mocks/analytics';
-import { TICKETS } from '../../../mocks/tickets';
-import { PageWrapper } from '../../../components/layout/PageWrapper';
-import { Button, Modal } from '../../../components/ui/index';
+import { ANALYTICS } from '@/mocks/analytics';
+import { getDeptById } from '@/mocks/departments';
+import { useAuthStore } from '@/store/authStore';
+import { useTicketStore } from '@/store/ticketStore';
+import { isBreached, queryTickets, slaDeadline } from '@/services/tickets';
+import { PageWrapper } from '@/components/layout/PageWrapper';
+import { Button, Modal } from '@/components/ui/index';
+import type { Ticket as TicketType } from '@/types/index';
 import { StatCard } from './StatCard';
+
+// Every status except the two terminal ones — "still needs attention".
+const NON_TERMINAL_STATUSES: TicketType['status'][] = [
+  'open', 'in_progress', 'pending', 'transferred', 'escalated', 'defaulted', 'rejected',
+];
 
 export function AdminDashboard() {
   const [reportOpen, setReportOpen] = useState(false);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
 
-  const total = TICKETS.length;
-  const open = TICKETS.filter((t) => t.status === 'open').length;
-  const inProgress = TICKETS.filter((t) => t.status === 'in_progress').length;
-  const breached = TICKETS.filter((t) => t.status === 'defaulted' || t.status === 'escalated').length;
-
-  const overdue = TICKETS.filter((t) => t.status === 'defaulted' || t.status === 'escalated').slice(0, 5);
-  const thisWeekStart = new Date('2026-06-22');
-  const dueThisWeek = TICKETS.filter((t) => {
-    const created = new Date(t.createdAt);
-    return created >= thisWeekStart && t.status !== 'resolved' && t.status !== 'closed';
+  // Start of this week (local Sunday 00:00), fixed for the life of the page.
+  const [weekStart] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - d.getDay());
+    d.setHours(0, 0, 0, 0);
+    return d.toISOString();
   });
+  const currentUser = useAuthStore((s) => s.currentUser);
+  const tickets = useTicketStore((s) => s.tickets);
+  const [now] = useState(() => Date.now());
+
+  // Exact counts from the live mock ticket store (the same query the ticket list uses).
+  const stats = useMemo(() => {
+    const count = (statuses?: TicketType['status'][]) => queryTickets(tickets, currentUser, { statuses, limit: 1 }).total;
+    const breachedTickets = tickets
+      .filter((t) => isBreached(t, now))
+      .map((t) => ({ t, deadline: slaDeadline(t)! }))
+      // Most recently breached first, as the API's recentBreaches.
+      .sort((a, b) => b.deadline - a.deadline);
+    return {
+      total: count(),
+      open: count(['open']),
+      inProgress: count(['in_progress']),
+      breached: breachedTickets.length,
+      overdue: breachedTickets.slice(0, 5).map(({ t, deadline }) => ({
+        ticketId: t.id,
+        title: t.title,
+        department: getDeptById(t.departmentId)?.name ?? '—',
+        hoursOverdue: Math.floor((now - deadline) / 3600_000),
+      })),
+      dueThisWeek: queryTickets(tickets, currentUser, { dateFrom: weekStart, statuses: NON_TERMINAL_STATUSES, limit: 5 }).data,
+    };
+  }, [tickets, currentUser, now, weekStart]);
+  const { total, open, inProgress, breached, overdue, dueThisWeek } = stats;
+  const analytics = ANALYTICS;
+
+  // Real month-over-month change from the trend chart below — omitted (not faked) without history.
+  const volume = analytics.monthlyVolume;
+  const totalTrend = volume.length >= 2
+    ? (() => {
+        const prev = volume[volume.length - 2].count;
+        const curr = volume[volume.length - 1].count;
+        if (prev === 0) return null;
+        return { value: Math.round(((curr - prev) / prev) * 1000) / 10, label: 'vs last month' };
+      })()
+    : null;
 
   return (
     <PageWrapper
@@ -39,17 +83,17 @@ export function AdminDashboard() {
       }
     >
       <div className="grid grid-cols-4 gap-4 mb-6">
-        <StatCard title="Total Tickets" value={total} icon={<Ticket size={20} color="var(--color-primary)" />} iconBg="var(--color-primary-subtle)" trend={{ value: 12, label: 'this month' }} />
+        <StatCard title="Total Tickets" value={total} icon={<Ticket size={20} color="var(--color-primary)" />} iconBg="var(--color-primary-subtle)" trend={totalTrend ?? undefined} />
         <StatCard title="Open Tickets" value={open} icon={<Activity size={20} color="var(--color-info)" />} iconBg="var(--color-info-bg)" />
         <StatCard title="In Progress" value={inProgress} icon={<Clock size={20} color="var(--color-warning)" />} iconBg="var(--color-warning-bg)" />
-        <StatCard title="SLA Breached" value={breached} icon={<AlertCircle size={20} color="var(--color-error)" />} iconBg="var(--color-error-bg)" trend={{ value: -5, label: 'vs last month' }} />
+        <StatCard title="SLA Breached" value={breached} icon={<AlertCircle size={20} color="var(--color-error)" />} iconBg="var(--color-error-bg)" />
       </div>
 
       <div className="grid grid-cols-[2fr_1fr_1fr] gap-4 mb-6">
         <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
           <h3 className="text-sm font-semibold text-text-primary mb-4">Monthly Ticket Volume</h3>
           <ResponsiveContainer width="100%" height={200}>
-            <LineChart data={ANALYTICS.monthlyVolume}>
+            <LineChart data={analytics.monthlyVolume}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border-subtle)" />
               <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--color-text-tertiary)' }} />
               <YAxis tick={{ fontSize: 11, fill: 'var(--color-text-tertiary)' }} />
@@ -62,7 +106,7 @@ export function AdminDashboard() {
         <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
           <h3 className="text-sm font-semibold text-text-primary mb-4">SLA Compliance by Dept</h3>
           <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={ANALYTICS.slaCompliance} layout="vertical">
+            <BarChart data={analytics.slaCompliance} layout="vertical">
               <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border-subtle)" />
               <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 10, fill: 'var(--color-text-tertiary)' }} />
               <YAxis type="category" dataKey="department" tick={{ fontSize: 10, fill: 'var(--color-text-tertiary)' }} width={80} />
@@ -76,8 +120,8 @@ export function AdminDashboard() {
           <h3 className="text-sm font-semibold text-text-primary mb-4">Tickets by Status</h3>
           <ResponsiveContainer width="100%" height={200}>
             <PieChart>
-              <Pie data={ANALYTICS.ticketsByStatus} dataKey="value" nameKey="label" cx="50%" cy="50%" innerRadius={45} outerRadius={70}>
-                {ANALYTICS.ticketsByStatus.map((entry) => (
+              <Pie data={analytics.ticketsByStatus} dataKey="value" nameKey="label" cx="50%" cy="50%" innerRadius={45} outerRadius={70}>
+                {analytics.ticketsByStatus.map((entry) => (
                   <Cell key={entry.label} fill={entry.color} />
                 ))}
               </Pie>
@@ -92,15 +136,16 @@ export function AdminDashboard() {
         <div className="bg-card-bg border border-card-border rounded-lg p-5 shadow-(--color-card-shadow)">
           <h3 className="text-sm font-semibold text-text-primary mb-4">Overdue Tickets</h3>
           <table className="w-full border-collapse text-xs [&_th]:text-left [&_th]:py-2 [&_th]:px-3 [&_th]:text-text-tertiary [&_th]:font-medium [&_th]:uppercase [&_th]:tracking-wider [&_th]:border-b [&_th]:border-b-border-default [&_td]:py-2 [&_td]:px-3 [&_td]:text-text-primary [&_td]:border-b [&_td]:border-b-border-subtle [&_td]:align-middle [&_tr:last-child_td]:border-b-0 [&_tr:hover_td]:bg-bg-subtle">
-            <thead><tr><th>Ticket</th><th>Dept</th><th>Status</th></tr></thead>
+            <thead><tr><th>Ticket</th><th>Dept</th><th>Overdue</th></tr></thead>
             <tbody>
-              {overdue.map((t) => (
-                <tr key={t.id}>
-                  <td><Link to={`/tickets/${t.id}`} className="text-primary no-underline font-medium hover:underline">{t.title.slice(0, 28)}…</Link></td>
-                  <td>{t.departmentId}</td>
-                  <td><span className="inline-flex py-0.5 px-1.5 rounded-full bg-error-bg text-error text-[10px] font-semibold">{t.status}</span></td>
+              {overdue.map((b) => (
+                <tr key={b.ticketId}>
+                  <td><Link to={`/tickets/${b.ticketId}`} className="text-primary no-underline font-medium hover:underline">{b.title.length > 28 ? `${b.title.slice(0, 28)}…` : b.title}</Link></td>
+                  <td>{b.department}</td>
+                  <td><span className="inline-flex py-0.5 px-1.5 rounded-full bg-error-bg text-error text-[10px] font-semibold">{b.hoursOverdue}h</span></td>
                 </tr>
               ))}
+              {overdue.length === 0 && <tr><td colSpan={3} className="text-text-tertiary!">No overdue tickets.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -112,11 +157,12 @@ export function AdminDashboard() {
             <tbody>
               {dueThisWeek.slice(0, 5).map((t) => (
                 <tr key={t.id}>
-                  <td><Link to={`/tickets/${t.id}`} className="text-primary no-underline font-medium hover:underline">{t.title.slice(0, 28)}…</Link></td>
+                  <td><Link to={`/tickets/${t.id}`} className="text-primary no-underline font-medium hover:underline">{t.title.length > 28 ? `${t.title.slice(0, 28)}…` : t.title}</Link></td>
                   <td>{t.priority}</td>
                   <td>{t.status.replace('_', ' ')}</td>
                 </tr>
               ))}
+              {dueThisWeek.length === 0 && <tr><td colSpan={3} className="text-text-tertiary!">Nothing new this week.</td></tr>}
             </tbody>
           </table>
         </div>
