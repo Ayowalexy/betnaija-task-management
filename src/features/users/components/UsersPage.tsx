@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
-import { Search, UserPlus, MoreVertical, Mail, Building2, Calendar, Clock, Phone } from 'lucide-react';
+import { Search, UserPlus, MoreVertical, Mail, Building2, Calendar, Clock, Phone, ShieldCheck } from 'lucide-react';
 import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Button, Input, Select, Avatar, Dropdown, Modal, Badge, getStatusVariant } from '@/components/ui/index';
 import { DataTable } from '@/components/shared/DataTable';
@@ -14,7 +14,7 @@ import { useToast } from '@/hooks/useToast';
 import { useModal } from '@/hooks/useModal';
 import { useDebounce } from '@/hooks/useDebounce';
 import { cn } from '@/lib/cn';
-import { useDisableUser, useEnableUser, useRemoveUser, useResetUserPassword, useUsers } from '@/queries/users';
+import { useDisableUser, useEnableUser, useRemoveUser, useResetUserMfa, useResetUserPassword, useUsers } from '@/queries/users';
 import { useDepartments } from '@/queries/departments';
 import { useTickets } from '@/queries/tickets';
 import { formatRole, ROLE_LABELS } from '@/lib/roles';
@@ -121,7 +121,7 @@ function UserDetailModal({ user, departmentName, onClose, onToggleAccess, onRemo
   );
 }
 
-type ConfirmTarget = { kind: 'access' | 'reset' | 'remove'; user: User };
+type ConfirmTarget = { kind: 'access' | 'reset' | 'remove' | 'mfa'; user: User };
 
 export function UsersPage(): ReactElement {
   const { toast } = useToast();
@@ -186,7 +186,8 @@ export function UsersPage(): ReactElement {
   const enableUser = useEnableUser();
   const removeUser = useRemoveUser();
   const resetPassword = useResetUserPassword();
-  const busy = disableUser.isPending || enableUser.isPending || removeUser.isPending || resetPassword.isPending;
+  const resetMfa = useResetUserMfa();
+  const busy = disableUser.isPending || enableUser.isPending || removeUser.isPending || resetPassword.isPending || resetMfa.isPending;
 
   // A page past the end (e.g. after removing the last user on it) falls back to the last page.
   useEffect(() => {
@@ -229,6 +230,9 @@ export function UsersPage(): ReactElement {
       } else if (kind === 'remove') {
         await removeUser.mutateAsync(user.id);
         toast({ type: 'success', message: `${user.name} was removed` });
+      } else if (kind === 'mfa') {
+        await resetMfa.mutateAsync(user.id);
+        toast({ type: 'success', message: `${user.name}'s two-step sign-in was reset — signed out everywhere` });
       } else {
         const res = await resetPassword.mutateAsync(user.id);
         toast({ type: res.emailed === false ? 'warning' : 'success', message: res.message });
@@ -259,7 +263,20 @@ export function UsersPage(): ReactElement {
     },
     ...(isAdmin ? [{ key: 'department', header: 'Department', render: (u: User) => deptName(u) }] : []),
     { key: 'role', header: 'Role', sortable: true, render: (u) => formatRole(u.role) },
-    { key: 'status', header: 'Status', render: (u) => <UserStatusBadge status={u.status} /> },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (u) => (
+        <span className="inline-flex items-center gap-1.5">
+          <UserStatusBadge status={u.status} />
+          {isAdmin && u.mfaEnabled && (
+            <span className="inline-flex text-success" title="Two-step sign-in is on" aria-label="Two-step sign-in is on">
+              <ShieldCheck size={14} />
+            </span>
+          )}
+        </span>
+      ),
+    },
     ...(isAdmin
       ? [{
           key: 'access',
@@ -294,6 +311,7 @@ export function UsersPage(): ReactElement {
               ? [
                   { label: 'Edit role & department', onClick: () => setAccessUser(u), dividerAfter: true },
                   { label: 'Reset Password', onClick: () => setConfirm({ kind: 'reset', user: u }) },
+                  ...(u.mfaEnabled ? [{ label: 'Reset two-step sign-in', onClick: () => setConfirm({ kind: 'mfa' as const, user: u }) }] : []),
                   { label: u.status === 'active' ? 'Disable User' : 'Enable User', onClick: () => setConfirm({ kind: 'access', user: u }), dividerAfter: true },
                   { label: 'Remove User…', variant: 'danger' as const, onClick: () => setConfirm({ kind: 'remove', user: u }) },
                 ]
@@ -391,6 +409,16 @@ export function UsersPage(): ReactElement {
         title="Reset password?"
         description={`${confirm?.user.name} will be signed out and emailed a temporary password at ${confirm?.user.email}. They'll choose a new password the next time they sign in.`}
         confirmLabel="Reset & email"
+      />
+      <ConfirmDialog
+        isOpen={confirm?.kind === 'mfa'}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => void runConfirmed()}
+        loading={busy}
+        title="Reset two-step sign-in?"
+        description={`Use this when ${confirm?.user.name} has lost their phone. Their authenticator app and recovery codes stop working and they're signed out everywhere. They can sign in with just their password, then set up a new app (they'll be made to if your organisation requires it).`}
+        confirmLabel="Reset two-step sign-in"
+        danger
       />
     </PageWrapper>
   );

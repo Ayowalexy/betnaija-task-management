@@ -1,4 +1,5 @@
 import { apiGet } from '../lib/apiClient';
+import type { TicketExport } from './tickets';
 
 export type DatePreset =
   | 'last_7_days'
@@ -219,4 +220,9 @@ export function toInsightParams(f: Partial<InsightFilters>): Record<string, stri
 export const insightsApi = {
   get: (filters: Partial<InsightFilters>, signal?: AbortSignal): Promise<InsightsData> =>
     apiGet<InsightsData>('/analytics/insights', { params: toInsightParams(filters), signal }),
+  /** Every ticket created in the period that matches the filters (for the Excel export). */
+  tickets: (filters: Partial<InsightFilters>): Promise<TicketExport> => {
+    const { sections: _sections, granularity: _granularity, ...rest } = filters;
+    return apiGet<TicketExport>('/analytics/tickets', { params: toInsightParams(rest) });
+  },
 };

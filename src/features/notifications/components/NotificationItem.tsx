@@ -1,5 +1,5 @@
 import { cn } from '@/lib/cn';
-import { Bell, CheckCircle, XCircle, Ticket, AlertTriangle, MessageSquare, CreditCard, ArrowRight, ClipboardList } from 'lucide-react';
+import { Bell, CheckCircle, XCircle, Ticket, AlertTriangle, MessageSquare, CreditCard, ArrowRight, ClipboardList, TrendingUp } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import type { Notification, NotificationType } from '../../../types/index';
 
@@ -11,6 +11,7 @@ const ICON_TONES: Partial<Record<NotificationType, string>> = {
   new_comment: 'bg-primary-subtle text-primary',
   payment_initiated: 'bg-success-bg text-success',
   ticket_escalated: 'bg-error-bg text-error',
+  ticket_priority_changed: 'bg-warning-bg text-warning',
   ticket_transferred: 'bg-bg-muted text-text-secondary',
   ticket_accepted: 'bg-success-bg text-success',
   ticket_rejected: 'bg-error-bg text-error',
@@ -34,6 +35,7 @@ function NotifIcon({ type }: { type: Notification['type'] }) {
     new_comment: <MessageSquare size={16} />,
     payment_initiated: <CreditCard size={16} />,
     ticket_escalated: <AlertTriangle size={16} />,
+    ticket_priority_changed: <TrendingUp size={16} />,
     ticket_transferred: <ArrowRight size={16} />,
     ticket_accepted: <CheckCircle size={16} />,
     ticket_rejected: <XCircle size={16} />,

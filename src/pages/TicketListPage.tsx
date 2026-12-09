@@ -47,6 +47,12 @@ export function TicketListPage(): ReactElement {
   }), [page, search, isAdmin, departmentIds, statuses, priorities, assigneeId, dateFrom, dateTo, slaBreachedFrom, slaBreachedTo, sortBy, sortOrder]);
 
   const { data, isPending, isFetching, error, refetch } = useTickets(params);
+  // The export takes the same filters and sort, minus paging: every matching ticket.
+  const exportQuery = useMemo(() => {
+    if (!isAdmin) return undefined;
+    const { page: _page, limit: _limit, ...rest } = params;
+    return rest;
+  }, [isAdmin, params]);
 
   return (
     <TicketList
@@ -60,6 +66,7 @@ export function TicketListPage(): ReactElement {
       pageSize={PAGE_SIZE}
       showDepartmentFilter={isAdmin}
       showAssigneeFilter={isAdmin || isDeptHead}
+      exportQuery={exportQuery}
     />
   );
 }

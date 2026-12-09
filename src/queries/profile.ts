@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { profileApi } from '@/api/profile';
+import { authApi } from '@/api/auth';
 import type { UpdateProfilePayload } from '@/api/profile';
 import { useAuthStore } from '@/store/authStore';
 import { qk } from './keys';
@@ -42,4 +43,26 @@ export function useRevokeSession() {
 
 export function useRevokeOtherSessions() {
   return useApiMutation(() => profileApi.revokeOtherSessions(), { invalidates: AFFECTS.sessions });
+}
+
+// ── Two-step sign-in (authenticator app) ──
+
+export function useMfaStatus() {
+  return useQuery({ queryKey: qk.profile.mfa(), queryFn: () => authApi.mfaStatus() });
+}
+
+export function useStartMfaSetup() {
+  return useApiMutation(() => authApi.startMfaSetup(), { invalidates: [] });
+}
+
+export function useEnableMfa() {
+  return useApiMutation((code: string) => authApi.enableMfa(code), { invalidates: [qk.profile.mfa()] });
+}
+
+export function useDisableMfa() {
+  return useApiMutation((code: string) => authApi.disableMfa(code), { invalidates: [qk.profile.mfa()] });
+}
+
+export function useRegenerateRecoveryCodes() {
+  return useApiMutation((code: string) => authApi.regenerateRecoveryCodes(code), { invalidates: [qk.profile.mfa()] });
 }

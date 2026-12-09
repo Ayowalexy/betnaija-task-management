@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -7,6 +7,8 @@ import { cn } from '@/lib/cn';
 import wordmark from '@/assets/logo-wordmark.png';
 import { useAuthStore } from '@/store/authStore';
 import { authApi } from '@/api/auth';
+import type { MfaChallenge } from '@/api/auth';
+import { MfaStep } from './MfaStep';
 import { loginSchema } from '../schemas';
 import type { LoginFormValues } from '../types';
 
@@ -29,6 +31,9 @@ const PANE = 'absolute border border-white/80 bg-white/40 shadow-[0_8px_32px_rgb
 export function LoginPage() {
   const navigate = useNavigate();
   const loginWithCredentials = useAuthStore((s) => s.loginWithCredentials);
+  const finishSignIn = useAuthStore((s) => s.finishSignIn);
+  /** Set when the password was right but an authenticator code is still needed. */
+  const [challenge, setChallenge] = useState<{ value: MfaChallenge; email: string } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [searchParams] = useSearchParams();
   const reason = REASON_MESSAGES[searchParams.get('reason') ?? ''];
@@ -47,7 +52,11 @@ export function LoginPage() {
     setLoginError(null);
     setNotice(null);
     try {
-      await loginWithCredentials(values.email, values.password);
+      const result = await loginWithCredentials(values.email, values.password);
+      if (result.kind === 'mfa') {
+        setChallenge({ value: result.challenge, email: values.email });
+        return;
+      }
       navigate('/dashboard');
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
@@ -70,6 +79,11 @@ export function LoginPage() {
       );
     }
   };
+
+  const restart = useCallback((message?: string) => {
+    setChallenge(null);
+    setLoginError(message ?? null);
+  }, []);
 
   const tone = (hasError: boolean) =>
     hasError
@@ -106,6 +120,17 @@ export function LoginPage() {
           <h1 className="sr-only">Sign in to Bet9ja</h1>
           <img src={wordmark} alt="Bet9ja" className="relative mx-auto h-11 w-auto drop-shadow-[0_2px_8px_rgba(15,23,42,0.08)]" />
 
+          {challenge ? (
+            <MfaStep
+              challenge={challenge.value}
+              email={challenge.email}
+              onRestart={restart}
+              onSignedIn={async () => {
+                await finishSignIn();
+                navigate('/dashboard');
+              }}
+            />
+          ) : (
           <form className="relative mt-10 flex flex-col gap-3.5" onSubmit={handleSubmit(onSubmit)} noValidate>
             <div className="relative">
               <label htmlFor="email" className="sr-only">Email address</label>
@@ -181,6 +206,7 @@ export function LoginPage() {
               )}
             </button>
           </form>
+          )}
         </div>
       </main>
     </div>

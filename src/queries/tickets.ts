@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ticketsApi } from '@/api/tickets';
 import type { CreateCommentPayload, CreateTicketPayload } from '@/api/tickets';
+import type { TicketPriority } from '@/types/index';
 import { qk } from './keys';
 import { AFFECTS, useApiMutation } from './mutation';
 
@@ -38,6 +39,12 @@ export function useUpdateTicket() {
     ({ id, updates }: { id: string; updates: Parameters<typeof ticketsApi.update>[1] }) => ticketsApi.update(id, updates),
     { invalidates: AFFECTS.tickets },
   );
+}
+
+export function useSetTicketPriority() {
+  return useApiMutation(({ id, priority }: { id: string; priority: TicketPriority }) => ticketsApi.setPriority(id, priority), {
+    invalidates: AFFECTS.tickets,
+  });
 }
 
 export function useLinkTicket() {

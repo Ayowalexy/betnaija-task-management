@@ -171,7 +171,7 @@ export function AdminDashboard() {
               {dueThisWeek.slice(0, 5).map((t) => (
                 <tr key={t.id}>
                   <td><Link to={`/tickets/${t.id}`} className="text-primary no-underline font-medium hover:underline">{t.title.length > 28 ? `${t.title.slice(0, 28)}…` : t.title}</Link></td>
-                  <td>{t.priority}</td>
+                  <td>{t.priorityConfirmed === false ? 'awaiting' : t.priority}</td>
                   <td>{t.status.replace('_', ' ')}</td>
                 </tr>
               ))}

@@ -58,6 +58,7 @@ export const qk = {
     me: () => ['profile', 'me'] as const,
     stats: () => ['profile', 'stats'] as const,
     sessions: () => ['profile', 'sessions'] as const,
+    mfa: () => ['profile', 'mfa'] as const,
   },
   settings: {
     all: ['settings'] as const,

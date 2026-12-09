@@ -19,6 +19,8 @@ export interface SmtpConfig {
 
 export interface OrgSettings {
   orgName: string;
+  /** Everyone must use an authenticator app to sign in. */
+  mfaRequired: boolean;
   orgLogoUrl: string | null;
   paystackPublicKey: string | null;
   /** Always null from GET: the saved secret key is write-only. */
@@ -37,6 +39,7 @@ export interface OrgSettings {
 
 export interface UpdateSettingsPayload {
   orgName?: string;
+  mfaRequired?: boolean;
   paystackPublicKey?: string;
   paystackSecretKey?: string;
   notifChannels?: Partial<OrgSettings['notifChannels']>;

@@ -16,6 +16,7 @@ import { usePasswordStrength } from '../../auth/hooks/usePasswordStrength';
 import { changePasswordSchema } from '../schemas';
 import type { ChangePasswordFormData } from '../schemas';
 import { SettingsSection } from './SettingsSection';
+import { TwoStepSection } from './TwoStepSection';
 
 const RULES = [
   { label: 'At least 8 characters', test: (p: string) => p.length >= 8 },
@@ -249,6 +250,7 @@ export function SecuritySection(): ReactElement {
         </SettingsSection>
       </form>
 
+      <TwoStepSection />
       <SessionsPanel />
     </>
   );

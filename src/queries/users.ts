@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { authApi } from '@/api/auth';
 import { usersApi } from '@/api/users';
 import type { CreateUserPayload, UpdateUserPayload } from '@/api/users';
 import { qk } from './keys';
@@ -49,6 +50,11 @@ export function useEnableUser() {
 
 export function useRemoveUser() {
   return useApiMutation((id: string) => usersApi.remove(id), { invalidates: AFFECTS.users });
+}
+
+/** Root admin: remove a user's authenticator app (lost phone); signs them out everywhere. */
+export function useResetUserMfa() {
+  return useApiMutation((id: string) => authApi.resetUserMfa(id), { invalidates: [qk.users.all] });
 }
 
 export function useResetUserPassword() {

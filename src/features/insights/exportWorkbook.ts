@@ -1,4 +1,6 @@
 import type { InsightSection, InsightsData } from '@/api/insights';
+import type { TicketExport } from '@/api/tickets';
+import { ticketSheetRows, TICKET_SHEET_COLS } from '@/features/tickets/exportTickets';
 import { SECTION_META } from './constants';
 import { humanize } from './format';
 
@@ -68,8 +70,16 @@ function sheetsFor(data: InsightsData, sections: InsightSection[]): [string, Row
   return out;
 }
 
-/** Downloads an .xlsx with an overview sheet plus one sheet per included section. */
-export async function exportInsightsWorkbook(data: InsightsData, sections: InsightSection[], title: string): Promise<void> {
+/**
+ * Downloads an .xlsx with an overview sheet, one sheet per included section, and a "Tickets"
+ * sheet listing every ticket created in the period (same filters as the charts).
+ */
+export async function exportInsightsWorkbook(
+  data: InsightsData,
+  sections: InsightSection[],
+  title: string,
+  tickets: TicketExport,
+): Promise<void> {
   const XLSX = await import('xlsx');
   const wb = XLSX.utils.book_new();
   const overview: Row[] = [
@@ -79,11 +89,18 @@ export async function exportInsightsWorkbook(data: InsightsData, sections: Insig
     { Field: 'Interval', Value: data.range.granularity },
     { Field: 'Generated', Value: new Date(data.generatedAt).toLocaleString() },
     { Field: 'Sections', Value: sections.map((s) => SECTION_META[s].label).join(', ') },
+    {
+      Field: 'Tickets in period',
+      Value: tickets.truncated ? `${tickets.rows.length} of ${tickets.total} (limit reached)` : tickets.rows.length,
+    },
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(overview), 'Overview');
   for (const [name, rows] of sheetsFor(data, sections)) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ Note: 'No data' }]), name.slice(0, 31));
   }
+  const ticketSheet = XLSX.utils.json_to_sheet(tickets.rows.length ? ticketSheetRows(tickets.rows) : [{ Note: 'No tickets in this period' }]);
+  ticketSheet['!cols'] = TICKET_SHEET_COLS;
+  XLSX.utils.book_append_sheet(wb, ticketSheet, 'Tickets');
   const safe = title.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'report';
   XLSX.writeFile(wb, `${safe}-${new Date().toISOString().slice(0, 10)}.xlsx`);
 }

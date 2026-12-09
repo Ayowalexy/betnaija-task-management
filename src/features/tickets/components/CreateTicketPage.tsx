@@ -16,13 +16,6 @@ import { createTicketSchema, OTHER_REQUEST_TYPE_ID } from '../schemas';
 import type { CreateTicketFormData } from '../schemas';
 import { TicketPriorityBadge } from './TicketPriorityBadge';
 
-const PRIORITY_OPTIONS = [
-  { value: 'low', label: '● Low' },
-  { value: 'medium', label: '● Medium' },
-  { value: 'high', label: '● High' },
-  { value: 'critical', label: '● Critical' },
-];
-
 const MAX_FILES = 10;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -159,10 +152,14 @@ function TicketPreview({ isOpen, onClose, onSubmit, data, isSubmitting, dept, su
         </div>
         <div className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Priority</span>
-          <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">
-            <span className={cn('w-2.5 h-2.5 rounded-full shrink-0', priorityDot[data.priority ?? 'medium'])} />
-            {data.priority ? data.priority.charAt(0).toUpperCase() + data.priority.slice(1) : '—'}
-          </span>
+          {data.requestTypeId === OTHER_REQUEST_TYPE_ID ? (
+            <span className="text-sm text-text-secondary">Set by the {dept?.name ?? 'department'} head after you submit</span>
+          ) : (
+            <span className="flex items-center gap-2 text-sm text-text-primary whitespace-pre-wrap [word-break:break-word]">
+              <span className={cn('w-2.5 h-2.5 rounded-full shrink-0', priorityDot[data.priority ?? 'medium'])} />
+              {data.priority ? data.priority.charAt(0).toUpperCase() + data.priority.slice(1) : '—'}
+            </span>
+          )}
         </div>
         <div className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-text-tertiary uppercase tracking-wider">Description</span>
@@ -272,7 +269,6 @@ export function CreateTicketPage() {
       const created = await createTicket.mutateAsync({
         title: data.title.trim(),
         description: data.description.trim(),
-        priority: data.priority,
         departmentId: data.departmentId,
         requestTypeId: data.requestTypeId,
         customRequestTypeName: data.requestTypeId === OTHER_REQUEST_TYPE_ID ? data.customRequestTypeName?.trim() : undefined,
@@ -351,17 +347,18 @@ export function CreateTicketPage() {
               />
             )}
 
-            {/* Priority comes from the request type, so it only appears once one is chosen:
-                read-only for configured types, editable only for a custom "Other" request. */}
+            {/* Priority comes from the request type, so it only appears once one is chosen. The
+                requester never picks it: a custom "Other" request gets its priority from the
+                department head after it arrives. */}
             {selectedDeptId && selectedRequestTypeId && (
               selectedRequestTypeId === OTHER_REQUEST_TYPE_ID ? (
-                <Controller
-                  name="priority"
-                  control={control}
-                  render={({ field }) => (
-                    <Select label="Priority *" options={PRIORITY_OPTIONS} error={errors.priority?.message} {...field} />
-                  )}
-                />
+                <div className="flex items-center flex-wrap gap-2 p-3 border border-dashed border-border-default rounded-md bg-bg-subtle">
+                  <span className="text-sm font-medium text-text-primary">Priority</span>
+                  <TicketPriorityBadge priority="medium" confirmed={false} />
+                  <span className="text-xs text-text-secondary">
+                    The {selectedDept?.name ?? 'department'} head sets it after you submit
+                  </span>
+                </div>
               ) : (
                 <div className="flex items-center flex-wrap gap-2 p-3 border border-dashed border-border-default rounded-md bg-bg-subtle">
                   <span className="text-sm font-medium text-text-primary">Priority</span>

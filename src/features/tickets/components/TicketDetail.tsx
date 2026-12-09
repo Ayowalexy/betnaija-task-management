@@ -2,18 +2,19 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { ArrowLeft, ArrowRightLeft, TrendingUp, CheckCircle2, XCircle, CreditCard, Pencil, Check, X, Paperclip, Ban } from 'lucide-react';
-import type { Ticket, TicketStatus } from '@/types/index';
+import type { Ticket, TicketPriority, TicketStatus } from '@/types/index';
 import { Button, Avatar, Modal } from '@/components/ui/index';
 import { SLACountdown } from '@/components/shared/SLACountdown';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { useAuthStore } from '@/store/authStore';
 import { useModal } from '@/hooks/useModal';
 import { useToast } from '@/hooks/useToast';
-import { useChangeTicketStatus, useRejectTicket, useUpdateTicket } from '@/queries/tickets';
+import { useChangeTicketStatus, useRejectTicket, useSetTicketPriority, useUpdateTicket } from '@/queries/tickets';
 import { useTicketActions } from '../hooks/useTicketActions';
 import { STATUS_TRANSITIONS } from '../types';
 import { TicketStatusBadge } from './TicketStatusBadge';
-import { TicketPriorityBadge } from './TicketPriorityBadge';
+import { PRIORITY_LABELS } from './TicketPriorityBadge';
+import { TicketPriorityControl } from './TicketPriorityControl';
 import { CommentThread } from './CommentThread';
 import { TransferModal } from './TransferModal';
 import { PaymentModal } from './PaymentModal';
@@ -58,6 +59,8 @@ export function TicketDetail({ ticket }: TicketDetailProps) {
   const changeStatus = useChangeTicketStatus();
   const rejectTicket = useRejectTicket();
   const updateTicket = useUpdateTicket();
+  const setPriority = useSetTicketPriority();
+  const [priorityChange, setPriorityChange] = useState<TicketPriority | null>(null);
   const [titleEdit, setTitleEdit] = useState({ editing: false, draft: '' });
   const [pending, setPending] = useState<{ action: TicketAction; note: string; submitting: boolean } | null>(null);
   const [statusChange, setStatusChange] = useState<SimpleStatus | null>(null);
@@ -87,6 +90,9 @@ export function TicketDetail({ ticket }: TicketDetailProps) {
   const canReject =
     !TERMINAL.includes(ticket.status) && (canManage || (role === 'team_member' && isAssignee));
   const canEditTitle = canWork;
+  // Priority belongs to the department head (and root admin); it can only go up once set.
+  const priorityConfirmed = ticket.priorityConfirmed !== false;
+  const canSetPriority = canManage && !TERMINAL.includes(ticket.status);
 
   const statusOptions = allowed.filter((s) => (s === 'escalated' || s === 'closed' ? canManage : canWork));
 
@@ -111,6 +117,21 @@ export function TicketDetail({ ticket }: TicketDetailProps) {
           setStatusChange(null);
         },
         onError: (err) => toast({ type: 'error', message: err.message || 'Failed to change status.' }),
+      },
+    );
+  }
+
+  function confirmPriorityChange() {
+    if (!priorityChange) return;
+    const to = priorityChange;
+    setPriority.mutate(
+      { id: ticket.id, priority: to },
+      {
+        onSuccess: () => {
+          toast({ type: 'success', message: priorityConfirmed ? `Priority raised to ${PRIORITY_LABELS[to]}.` : `Priority set to ${PRIORITY_LABELS[to]}.` });
+          setPriorityChange(null);
+        },
+        onError: (err) => toast({ type: 'error', message: err.message || 'Failed to change the priority.' }),
       },
     );
   }
@@ -282,7 +303,12 @@ export function TicketDetail({ ticket }: TicketDetailProps) {
               onChange={statusOptions.length ? handleStatusChange : undefined}
               readOnly={!statusOptions.length}
             />
-            <TicketPriorityBadge priority={ticket.priority} />
+            <TicketPriorityControl
+              priority={ticket.priority}
+              confirmed={priorityConfirmed}
+              canChange={canSetPriority}
+              onChange={setPriorityChange}
+            />
             {ticket.departmentName && (
               <span className="text-xs font-medium text-text-secondary bg-bg-subtle border border-border-default rounded-full py-[3px] px-3">{ticket.departmentName}</span>
             )}
@@ -456,6 +482,19 @@ export function TicketDetail({ ticket }: TicketDetailProps) {
         title="Change ticket status?"
         description={`Move this ticket from “${statusLabel(ticket.status)}” to “${statusChange ? statusLabel(statusChange) : ''}”. The requestor and assignee will see the new status.`}
         confirmLabel="Change status"
+      />
+      <ConfirmDialog
+        isOpen={!!priorityChange}
+        onClose={() => !setPriority.isPending && setPriorityChange(null)}
+        onConfirm={confirmPriorityChange}
+        loading={setPriority.isPending}
+        title={priorityConfirmed ? 'Raise priority?' : 'Set priority?'}
+        description={
+          priorityConfirmed
+            ? `Raise this ticket from ${PRIORITY_LABELS[ticket.priority]} to ${priorityChange ? PRIORITY_LABELS[priorityChange] : ''}. Priority can't be lowered again afterwards. The requestor and assignee will be notified.`
+            : `Set this custom request to ${priorityChange ? PRIORITY_LABELS[priorityChange] : ''} priority. After this it can only be raised. The requestor and assignee will be notified.`
+        }
+        confirmLabel={priorityConfirmed ? 'Raise priority' : 'Set priority'}
       />
       <Modal
         isOpen={rejectModal.isOpen}

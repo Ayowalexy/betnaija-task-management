@@ -34,7 +34,7 @@ export function TicketCard({ ticket, onClick }: TicketCardProps) {
       </div>
       <h3 className="text-sm font-semibold text-text-primary m-0 leading-snug overflow-hidden line-clamp-2" title={ticket.title}>{truncatedTitle}</h3>
       <div className="flex items-center gap-2 flex-wrap">
-        <TicketPriorityBadge priority={ticket.priority} size="sm" />
+        <TicketPriorityBadge priority={ticket.priority} confirmed={ticket.priorityConfirmed !== false} size="sm" />
         {ticket.departmentName && <span className="text-xs text-text-tertiary py-0.5 px-2 bg-bg-subtle rounded-sm">{ticket.departmentName}</span>}
       </div>
       <div className="flex items-center justify-between gap-2 mt-auto">

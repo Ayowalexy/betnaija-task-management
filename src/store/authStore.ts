@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { User, Theme } from '@/types/index';
 import { authApi } from '@/api/auth';
+import type { LoginResult } from '@/api/auth';
 import { clearAccessToken } from '@/lib/apiClient';
 import { queryClient } from '@/lib/queryClient';
 import { connectStreamUser, disconnectStreamUser } from '@/lib/streamChat';
@@ -12,7 +13,10 @@ interface AuthStore {
   theme: Theme;
 
   initialize: () => Promise<void>;
-  loginWithCredentials: (email: string, password: string) => Promise<void>;
+  /** Password step. Signs in, or returns the challenge when an authenticator code is needed. */
+  loginWithCredentials: (email: string, password: string) => Promise<LoginResult>;
+  /** Loads the user and opens the app once a session token is in place (after the code step). */
+  finishSignIn: () => Promise<void>;
   logout: () => Promise<void>;
   setCurrentUser: (user: User) => void;
   /** Patch the signed-in user's own details (profile edits). */
@@ -70,8 +74,13 @@ export const useAuthStore = create<AuthStore>((set) => ({
     }
   },
 
-  loginWithCredentials: async (email: string, password: string): Promise<void> => {
-    await authApi.login(email, password);
+  loginWithCredentials: async (email: string, password: string): Promise<LoginResult> => {
+    const result = await authApi.login(email, password);
+    if (result.kind === 'signed-in') await useAuthStore.getState().finishSignIn();
+    return result;
+  },
+
+  finishSignIn: async (): Promise<void> => {
     queryClient.clear(); // never show a previous user's cached data
     const user = await authApi.me();
     set({ currentUser: user, isAuthenticated: true, signOutReason: null });

@@ -472,7 +472,7 @@ export function DepartmentDetailPage(): ReactElement {
     { key: 'id', header: 'ID', width: '110px', render: (t) => <span className="font-mono text-xs text-text-tertiary">#{t.id.slice(0, 8)}</span> },
     { key: 'title', header: 'Title', render: (t) => <span className="font-medium text-text-primary">{t.title}</span> },
     { key: 'status', header: 'Status', render: (t) => <Badge variant={getStatusVariant(t.status)} size="sm">{t.status.replace('_', ' ')}</Badge> },
-    { key: 'priority', header: 'Priority', render: (t) => <Badge variant={getPriorityVariant(t.priority)} size="sm">{t.priority}</Badge> },
+    { key: 'priority', header: 'Priority', render: (t) => t.priorityConfirmed === false ? <Badge variant="default" size="sm">awaiting</Badge> : <Badge variant={getPriorityVariant(t.priority)} size="sm">{t.priority}</Badge> },
     { key: 'assignee', header: 'Assignee', render: (t) => <span className="text-sm text-text-secondary">{t.assigneeName ?? 'Unassigned'}</span> },
     { key: 'created', header: 'Created', render: (t) => <span className="text-sm text-text-secondary">{format(new Date(t.createdAt), 'MMM d, yyyy')}</span> },
   ];
