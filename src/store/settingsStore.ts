@@ -33,6 +33,8 @@ export interface OrgSettings {
   paystackSecretKeyHint?: string | null;
   notifChannels: { email: boolean; teams: boolean; sms: boolean; whatsapp: boolean };
   smtp: SmtpConfig;
+  /** Everyone must sign in with an authenticator app code (two-step sign-in). */
+  mfaRequired: boolean;
 }
 
 export interface UpdateSettingsPayload {
@@ -41,6 +43,7 @@ export interface UpdateSettingsPayload {
   paystackSecretKey?: string;
   notifChannels?: Partial<OrgSettings['notifChannels']>;
   smtp?: Partial<SmtpConfig>;
+  mfaRequired?: boolean;
 }
 
 interface Secrets {
@@ -76,6 +79,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     orgLogoUrl: null,
     paystackPublicKey: 'pk_test_9b1e7c3d5a2f4e6b8c0d1a3e5f7b9c2d4e6a8b0c',
     notifChannels: { email: true, teams: true, sms: false, whatsapp: false },
+    mfaRequired: false,
     smtp: {
       provider: 'office365',
       host: 'smtp.office365.com',
@@ -99,6 +103,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
       ...cur,
       ...(payload.orgName !== undefined ? { orgName: payload.orgName } : {}),
       ...(payload.paystackPublicKey !== undefined ? { paystackPublicKey: payload.paystackPublicKey || null } : {}),
+      ...(payload.mfaRequired !== undefined ? { mfaRequired: payload.mfaRequired } : {}),
       notifChannels: { ...cur.notifChannels, ...payload.notifChannels },
       smtp: { ...cur.smtp, ...smtpRest },
     });

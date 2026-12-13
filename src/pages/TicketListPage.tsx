@@ -6,6 +6,7 @@ import { queryTickets } from '../services/tickets';
 import { useDebounce } from '../hooks/useDebounce';
 import { useTicketFilters } from '../features/tickets/hooks/useTicketFilters';
 import { TicketList } from '../features/tickets/components/TicketList';
+import { EXPORT_ROW_LIMIT, toTicketExport } from '../features/tickets/exportTickets';
 
 const PAGE_SIZE = 25;
 
@@ -31,9 +32,7 @@ export function TicketListPage(): ReactElement {
   const { departmentIds, statuses, priorities, assigneeId, dateFrom, dateTo, slaBreachedFrom, slaBreachedTo } = filters;
 
   // Filters, sort and page all come from the URL; the mock query mirrors GET /tickets.
-  const result = useMemo(() => queryTickets(tickets, currentUser, {
-    page,
-    limit: PAGE_SIZE,
+  const query = useMemo(() => ({
     search: search || undefined,
     // Only the root admin may filter by department; ignore a leftover param for anyone else.
     departmentIds: isAdmin && departmentIds.length ? departmentIds : undefined,
@@ -46,7 +45,17 @@ export function TicketListPage(): ReactElement {
     slaBreachedTo: dayBoundary(slaBreachedTo, true),
     sortBy,
     sortOrder,
-  }), [tickets, currentUser, page, search, isAdmin, departmentIds, statuses, priorities, assigneeId, dateFrom, dateTo, slaBreachedFrom, slaBreachedTo, sortBy, sortOrder]);
+  }), [search, isAdmin, departmentIds, statuses, priorities, assigneeId, dateFrom, dateTo, slaBreachedFrom, slaBreachedTo, sortBy, sortOrder]);
+
+  const result = useMemo(() => queryTickets(tickets, currentUser, { ...query, page, limit: PAGE_SIZE }), [tickets, currentUser, query, page]);
+
+  // The export takes the same filters and sort, minus paging: every matching ticket (root admin only).
+  const exportTickets = isAdmin
+    ? () => {
+        const all = queryTickets(tickets, currentUser, { ...query, page: 1, limit: EXPORT_ROW_LIMIT });
+        return toTicketExport(all.data, all.total);
+      }
+    : undefined;
 
   return (
     <TicketList
@@ -56,6 +65,7 @@ export function TicketListPage(): ReactElement {
       pageSize={PAGE_SIZE}
       showDepartmentFilter={isAdmin}
       showAssigneeFilter={isAdmin || isDeptHead}
+      exportTickets={exportTickets}
     />
   );
 }

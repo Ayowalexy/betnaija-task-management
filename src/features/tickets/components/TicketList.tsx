@@ -1,7 +1,10 @@
 import { cn } from '@/lib/cn';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { FileSpreadsheet, Plus } from 'lucide-react';
+import { useToast } from '@/hooks/useToast';
+import { exportTicketsWorkbook } from '../exportTickets';
+import type { TicketExport } from '../exportTickets';
 import { format } from 'date-fns';
 import type { Ticket } from '@/types/index';
 import { Button, Avatar, Tooltip, Pagination } from '@/components/ui/index';
@@ -38,6 +41,8 @@ interface TicketListProps {
   showDepartmentFilter?: boolean;
   showDepartmentColumn?: boolean;
   showAssigneeFilter?: boolean;
+  /** When set (root admin), shows Export: every ticket matching these filters, not just this page. */
+  exportTickets?: () => TicketExport;
 }
 
 export function TicketList({
@@ -52,8 +57,11 @@ export function TicketList({
   showDepartmentFilter: showDepartmentFilterProp = true,
   showDepartmentColumn = true,
   showAssigneeFilter = true,
+  exportTickets,
 }: TicketListProps) {
   const navigate = useNavigate();
+  const { toast } = useToast();
+  const [exporting, setExporting] = useState(false);
   const currentUser = useAuthStore((s) => s.currentUser);
   // Only the super admin filters across departments; everyone else is already department-scoped.
   const isRootAdmin = currentUser?.role === 'root_admin';
@@ -123,7 +131,7 @@ export function TicketList({
       header: 'Priority',
       width: '100px',
       sortable: true,
-      render: (t) => <TicketPriorityBadge priority={t.priority} />,
+      render: (t) => <TicketPriorityBadge priority={t.priority} confirmed={t.priorityConfirmed !== false} />,
     },
     ...(showDepartmentColumn
       ? [{
@@ -173,13 +181,60 @@ export function TicketList({
     },
   ];
 
+  async function handleExport() {
+    if (!exportTickets) return;
+    setExporting(true);
+    try {
+      const result = exportTickets();
+      const names = (ids: string[], list: { id: string; name: string }[]) => ids.map((id) => list.find((x) => x.id === id)?.name ?? id).join(', ');
+      const words = (v: string[]) => v.map((s) => s.replace(/_/g, ' ')).join(', ');
+      const summary: [string, string][] = [
+        ['Search', filters.search.trim()],
+        ['Departments', names(filters.departmentIds, departments)],
+        ['Statuses', words(filters.statuses)],
+        ['Priorities', words(filters.priorities)],
+        ['Assignee', filters.assigneeId ? names([filters.assigneeId], assignees.map((a) => ({ id: a.id, name: a.name }))) : ''],
+        ['Created from', filters.dateFrom ?? ''],
+        ['Created to', filters.dateTo ?? ''],
+        ['SLA due from', filters.slaBreachedFrom ?? ''],
+        ['SLA due to', filters.slaBreachedTo ?? ''],
+        ['Sorted by', `${sortBy} (${sortOrder})`],
+      ];
+      await exportTicketsWorkbook(result, summary.filter(([, v]) => v));
+      toast({
+        type: result.truncated ? 'warning' : 'success',
+        message: result.truncated
+          ? `Exported the first ${result.rows.length.toLocaleString()} of ${result.total.toLocaleString()} tickets. Narrow the filters to get the rest.`
+          : `Exported ${result.rows.length.toLocaleString()} ticket${result.rows.length === 1 ? '' : 's'}.`,
+      });
+    } catch (err) {
+      toast({ type: 'error', message: err instanceof Error ? err.message : 'Could not export the tickets.' });
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <PageWrapper
       title={title}
       actions={
-        <Button leftIcon={<Plus size={16} />} onClick={() => navigate('/tickets/new')}>
-          New Ticket
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {exportTickets && (
+            <Button
+              variant="outline"
+              leftIcon={<FileSpreadsheet size={16} />}
+              onClick={() => void handleExport()}
+              loading={exporting}
+              disabled={loading || !!error || total === 0}
+              title={total === 0 ? 'No tickets match these filters' : `Download all ${total.toLocaleString()} matching tickets as Excel`}
+            >
+              Export
+            </Button>
+          )}
+          <Button leftIcon={<Plus size={16} />} onClick={() => navigate('/tickets/new')}>
+            New Ticket
+          </Button>
+        </div>
       }
     >
       <div className="flex flex-col gap-3">

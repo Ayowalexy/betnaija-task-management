@@ -36,6 +36,7 @@ export type NotificationType =
   | 'new_comment'
   | 'payment_initiated'
   | 'ticket_escalated'
+  | 'ticket_priority_changed'
   | 'ticket_transferred'
   | 'utility_request_submitted'
   | 'utility_request_approved'
@@ -64,6 +65,8 @@ export interface User {
   lastLogin: string | null; // ISO date
   isOnline: boolean;
   isFirstLogin: boolean;
+  /** Uses an authenticator app for sign-in. */
+  mfaEnabled?: boolean;
   /** Optional contact number (profile; needed for WhatsApp/SMS notifications). */
   phoneNumber?: string | null;
   notificationPrefs: {
@@ -232,6 +235,8 @@ export interface Ticket {
   description: string;
   status: TicketStatus;
   priority: TicketPriority;
+  /** False while a custom request waits for the department head to set its priority. */
+  priorityConfirmed?: boolean;
   departmentId: string;
   requestType: { id: string; name: string } | null;
   assigneeId: string | null;

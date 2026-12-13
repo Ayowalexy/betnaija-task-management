@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Ticket, Comment, TicketFilters, TransferEntry } from '../types/index.js';
+import type { Ticket, Comment, TicketFilters, TicketPriority, TicketStatus, TransferEntry } from '../types/index.js';
 import { TICKETS } from '../mocks/tickets.js';
 import { getDeptById } from '../mocks/departments.js';
 import { getUserById } from '../mocks/users.js';
@@ -22,6 +22,10 @@ function activityEntry(ticketId: string, authorId: string, text: string): Commen
     activityText: text,
   };
 }
+
+const PRIORITY_RANK: Record<TicketPriority, number> = { low: 0, medium: 1, high: 2, critical: 3 };
+/** Statuses where the work is over, so priority no longer matters. */
+const PRIORITY_LOCKED: TicketStatus[] = ['resolved', 'closed', 'rejected'];
 
 const DEFAULT_FILTERS: TicketFilters = {
   departmentIds: [],
@@ -54,9 +58,15 @@ interface TicketStore {
   deleteComment: (ticketId: string, commentId: string) => void;
   /** Adds the user's reaction, or removes it if they already reacted with that emoji. */
   toggleReaction: (ticketId: string, commentId: string, emoji: string, userId: string) => void;
+  /**
+   * Mirrors PATCH /tickets/:id/priority (permission is checked by the caller): a custom
+   * request's first priority can be any level, after that it can only go up. Returns an
+   * error message, or null when the change was made.
+   */
+  setPriority: (ticketId: string, priority: TicketPriority, actorId: string) => string | null;
 }
 
-export const useTicketStore = create<TicketStore>((set) => ({
+export const useTicketStore = create<TicketStore>((set, get) => ({
   tickets: TICKETS,
   filters: { ...DEFAULT_FILTERS },
   selectedTicketId: null,
@@ -190,6 +200,26 @@ export const useTicketStore = create<TicketStore>((set) => ({
         t.id === ticketId ? { ...t, comments: t.comments.filter((c) => c.id !== commentId) } : t
       ),
     }));
+  },
+
+  setPriority: (ticketId, priority, actorId) => {
+    const ticket = get().tickets.find((t) => t.id === ticketId);
+    if (!ticket) return 'Ticket not found.';
+    if (PRIORITY_LOCKED.includes(ticket.status)) return `A ${ticket.status} ticket's priority can't be changed.`;
+    const first = ticket.priorityConfirmed === false;
+    if (!first && priority === ticket.priority) return `The priority is already ${priority}.`;
+    if (!first && PRIORITY_RANK[priority] < PRIORITY_RANK[ticket.priority]) return `Priority can only be raised. It is ${ticket.priority} now.`;
+    const text = first
+      ? `Priority set to ${priority} by ${userName(actorId)}.`
+      : `Priority raised from ${ticket.priority} to ${priority} by ${userName(actorId)}.`;
+    set((state) => ({
+      tickets: state.tickets.map((t) =>
+        t.id === ticketId
+          ? { ...t, priority, priorityConfirmed: true, updatedAt: new Date().toISOString(), comments: [...t.comments, activityEntry(ticketId, actorId, text)] }
+          : t
+      ),
+    }));
+    return null;
   },
 
   toggleReaction: (ticketId, commentId, emoji, userId) => {

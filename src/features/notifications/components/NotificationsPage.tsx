@@ -20,7 +20,7 @@ const PAGE_SIZE = 10;
 
 const TICKET_TYPES: NotificationType[] = [
   'ticket_assigned', 'ticket_accepted', 'ticket_rejected', 'new_ticket',
-  'ticket_resolved', 'ticket_escalated', 'ticket_transferred',
+  'ticket_resolved', 'ticket_escalated', 'ticket_priority_changed', 'ticket_transferred',
 ];
 
 interface IconConfig {
@@ -33,6 +33,7 @@ function getIconConfig(type: NotificationType): IconConfig {
   switch (type) {
     case 'ticket_assigned':    return { icon: <Inbox size={18} />,         bg: '#dde4fd', color: '#4f6ef7' };
     case 'new_ticket':         return { icon: <Inbox size={18} />,         bg: '#dde4fd', color: '#4f6ef7' };
+    case 'ticket_priority_changed': return { icon: <TrendingUp size={18} />, bg: '#fef3c7', color: '#d97706' };
     case 'sla_warning':        return { icon: <AlertTriangle size={18} />,  bg: '#fef3c7', color: '#d97706' };
     case 'ticket_resolved':    return { icon: <CheckCircle2 size={18} />,   bg: '#d1fae5', color: '#059669' };
     case 'ticket_accepted':    return { icon: <CheckCircle2 size={18} />,   bg: '#d1fae5', color: '#059669' };

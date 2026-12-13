@@ -12,6 +12,7 @@ import type { InsightFilters } from '@/services/insights';
 import type { Department } from '@/types/index';
 import { insightsViewFor } from '../views';
 import { filtersFromSearch, filtersToSearch, isQueryable } from '../filterParams';
+import { insightsApi } from '@/services/insights';
 import { exportInsightsWorkbook } from '../exportWorkbook';
 import { useInsights } from '../hooks/useInsights';
 import { InsightFiltersBar } from './InsightFiltersBar';
@@ -62,7 +63,8 @@ export function InsightsDashboard(): ReactElement {
     if (!data) return;
     setExporting(true);
     try {
-      await exportInsightsWorkbook(data, filters.sections, view.title);
+      const tickets = await insightsApi.tickets(filters);
+      await exportInsightsWorkbook(data, filters.sections, view.title, tickets);
     } catch {
       toast({ type: 'error', message: 'Could not build the Excel export.' });
     } finally {

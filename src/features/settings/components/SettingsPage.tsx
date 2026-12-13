@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   Building2, Bell, Clock, CreditCard,
   Mail, MessageSquare, Phone, Smartphone,
-  Upload, Eye, EyeOff, Save, Server, Send,
+  Upload, Eye, EyeOff, Save, Server, Send, ShieldCheck,
 } from 'lucide-react';
 import { PageWrapper } from '@/components/layout/PageWrapper';
 import { Tabs, Button, Input } from '@/components/ui/index';
@@ -17,6 +17,7 @@ import { useDepartmentStore } from '@/store/departmentStore';
 const TABS = [
   { id: 'general',       label: 'General' },
   { id: 'notifications', label: 'Notifications' },
+  { id: 'security',      label: 'Security' },
   { id: 'sla',           label: 'SLA Defaults' },
   { id: 'smtp',          label: 'SMTP' },
   { id: 'payments',      label: 'Payments' },
@@ -186,6 +187,7 @@ export function SettingsPage(): ReactElement {
   const [smtpTesting, setSmtpTesting] = useState(false);
 
   // Payments
+  const [mfaRequired, setMfaRequired] = useState(false);
   const [paystackPublicKey, setPaystackPublicKey] = useState('');
   const [paystackSecretKey, setPaystackSecretKey] = useState('');
   const [showSecret, setShowSecret] = useState(false);
@@ -201,6 +203,7 @@ export function SettingsPage(): ReactElement {
     const saved = JSON.parse(formSource) as OrgSettings;
     setOrgName(saved.orgName ?? '');
     setChannels({ ...saved.notifChannels });
+    setMfaRequired(!!saved.mfaRequired);
     setSmtp(toSmtpForm(saved.smtp));
     setPaystackPublicKey(saved.paystackPublicKey ?? '');
     setPaystackSecretKey('');
@@ -381,6 +384,33 @@ export function SettingsPage(): ReactElement {
             <ToggleRow icon={<MessageSquare size={16} />} label="Microsoft Teams" description="Post alerts to department Teams channels" checked={channels.teams} onChange={(v) => setChannels((c) => ({ ...c, teams: v }))} />
             <ToggleRow icon={<Phone size={16} />} label="WhatsApp" description="Push urgent notifications via WhatsApp" checked={channels.whatsapp} onChange={(v) => setChannels((c) => ({ ...c, whatsapp: v }))} />
             <ToggleRow icon={<Smartphone size={16} />} label="SMS" description="Text urgent alerts to people's phones" checked={channels.sms} onChange={(v) => setChannels((c) => ({ ...c, sms: v }))} />
+          </div>
+        </SectionCard>
+      )}
+
+      {activeTab === 'security' && (
+        <SectionCard
+          icon={<ShieldCheck size={20} />}
+          title="Two-step sign-in"
+          description="People can turn on an authenticator app from their profile. Require it here to make it mandatory for everyone."
+          onSave={() => void save('security', { mfaRequired }, mfaRequired ? 'Two-step sign-in is now required' : 'Two-step sign-in is now optional')}
+          saving={saving === 'security'}
+          saveDisabled={mfaRequired === !!settings.mfaRequired}
+        >
+          <div className="flex flex-col">
+            <ToggleRow
+              icon={<Smartphone size={16} />}
+              label="Require an authenticator app for everyone"
+              description="Anyone without one is asked to set it up at their next sign-in. Nobody can turn it off while this is on."
+              checked={mfaRequired}
+              onChange={setMfaRequired}
+            />
+            {mfaRequired && !settings.mfaRequired && (
+              <p className="mx-4 mb-3 mt-1 rounded-md bg-info-bg px-3 py-2 text-xs text-info-text">
+                People already signed in stay signed in. They'll set up their app the next time they sign in. If someone
+                loses their phone, reset their two-step sign-in from the Users page.
+              </p>
+            )}
           </div>
         </SectionCard>
       )}

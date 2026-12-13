@@ -175,8 +175,8 @@ export function TeamMemberDashboard() {
                     <Link key={t.id} to={`/tickets/${t.id}`} className="flex items-center gap-3 py-3 px-2 border-b border-b-border-subtle no-underline rounded-md transition-colors duration-100 ease-ui last:border-b-0 hover:bg-bg-subtle">
                       <span className="w-1 min-h-9 rounded-full shrink-0 self-stretch" style={{ background: PRIORITY_BAR[t.priority] }} />
                       <span className="flex-1 min-w-0 text-sm font-medium text-text-primary overflow-hidden text-ellipsis whitespace-nowrap">{t.title}</span>
-                      <Badge variant={getPriorityVariant(t.priority)} size="sm">
-                        {t.priority}
+                      <Badge variant={t.priorityConfirmed === false ? 'default' : getPriorityVariant(t.priority)} size="sm">
+                        {t.priorityConfirmed === false ? 'awaiting priority' : t.priority}
                       </Badge>
                       <span className="text-xs text-text-tertiary whitespace-nowrap shrink-0">{format(new Date(t.createdAt), 'MMM d')}</span>
                     </Link>

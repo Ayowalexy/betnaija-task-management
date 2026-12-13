@@ -12,6 +12,7 @@ import type { SavedReport } from '@/services/reports';
 import { departmentsApi } from '@/services/departments';
 import type { Department } from '@/types/index';
 import { DEFAULT_FILTERS } from '../../constants';
+import { insightsApi } from '@/services/insights';
 import { exportInsightsWorkbook } from '../../exportWorkbook';
 import { useInsights } from '../../hooks/useInsights';
 import { InsightsView } from '../InsightsView';
@@ -64,7 +65,8 @@ export function ReportViewPage(): ReactElement {
     if (!data || !report) return;
     setExporting(true);
     try {
-      await exportInsightsWorkbook(data, report.config.sections, report.name);
+      const tickets = await insightsApi.tickets(report.config);
+      await exportInsightsWorkbook(data, report.config.sections, report.name, tickets);
     } catch {
       toast({ type: 'error', message: 'Could not build the Excel export.' });
     } finally {

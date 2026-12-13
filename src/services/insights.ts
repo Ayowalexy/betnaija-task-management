@@ -11,6 +11,8 @@ import type { SynthTicket } from '@/mocks/insightsDataset';
 import { useAuthStore } from '@/store/authStore';
 import { useUserStore } from '@/store/userStore';
 import { INSIGHT_SECTIONS, ORG_ONLY_SECTIONS } from './insightsTypes';
+import type { TicketExport, TicketExportRow } from '@/features/tickets/exportTickets';
+import { EXPORT_ROW_LIMIT } from '@/features/tickets/exportTickets';
 import type {
   InsightFilters,
   InsightKpis,
@@ -359,18 +361,62 @@ export function computeInsights(filters: Partial<InsightFilters>): InsightsData 
 
 const delay = <T,>(v: T, ms = 250) => new Promise<T>((res) => setTimeout(() => res(v), ms));
 
+/**
+ * The mock counterpart of GET /analytics/tickets: every ticket created in the period that
+ * matches the insight filters, from the same dataset as the charts (so it matches "Tickets created").
+ */
+export function computeTicketList(filters: Partial<InsightFilters>): TicketExport {
+  const { from, to } = resolveRange(filters);
+  const now = Date.now();
+  const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
+  const matched = getInsightsDataset()
+    .tickets.filter((t) => inRange(t.createdAt, from, to) && dimFilter(filters, true)(t))
+    .sort((a, b) => b.createdAt - a.createdAt);
+  const rows = matched.slice(0, EXPORT_ROW_LIMIT).map((t): TicketExportRow => {
+    const requestor = USERS.find((u) => u.id === t.requestorId);
+    const done = t.resolvedAt ?? t.closedAt;
+    return {
+      id: t.id,
+      title: t.title,
+      status: t.status,
+      priority: t.priority,
+      priorityConfirmed: true,
+      departmentName: deptName(t.departmentId),
+      requestTypeName: t.requestTypeName || null,
+      requestorName: requestor?.name ?? null,
+      requestorEmail: requestor?.email ?? null,
+      assigneeName: t.assigneeId ? userName(t.assigneeId) : null,
+      slaStatus: done !== null ? (done <= t.slaDeadline ? 'met' : 'breached') : TERMINAL.has(t.status) ? null : isBreach(t, now) ? 'breached' : 'on_track',
+      createdAt: new Date(t.createdAt).toISOString(),
+      slaResponseDeadline: null,
+      slaResolutionDeadline: iso(t.slaDeadline),
+      resolvedAt: iso(t.resolvedAt),
+      closedAt: iso(t.closedAt),
+      tags: [],
+    };
+  });
+  return { rows, total: matched.length, truncated: matched.length > rows.length };
+}
+
+/** Same role scoping as the real endpoint: dept heads are locked to their own department. */
+function scoped(filters: Partial<InsightFilters>): Partial<InsightFilters> {
+  const user = useAuthStore.getState().currentUser;
+  if (user?.role === 'dept_head' && user.departmentId) {
+    const requested = filters.sections?.length ? filters.sections : [...INSIGHT_SECTIONS];
+    return { ...filters, departmentIds: [user.departmentId], sections: requested.filter((s) => !ORG_ONLY_SECTIONS.includes(s)) };
+  }
+  return filters;
+}
+
 export const insightsApi = {
+  /** Every ticket created in the period, for the Excel "Tickets" sheet. */
+  tickets: (filters: Partial<InsightFilters>): Promise<TicketExport> => delay(computeTicketList(scoped(filters))),
   /**
    * Same role scoping as the real endpoint: dept heads are locked to their own department
    * and never receive the cross-department sections.
    */
   get: (filters: Partial<InsightFilters>, signal?: AbortSignal): Promise<InsightsData> => {
-    const user = useAuthStore.getState().currentUser;
-    let f = filters;
-    if (user?.role === 'dept_head' && user.departmentId) {
-      const requested = f.sections?.length ? f.sections : [...INSIGHT_SECTIONS];
-      f = { ...f, departmentIds: [user.departmentId], sections: requested.filter((s) => !ORG_ONLY_SECTIONS.includes(s)) };
-    }
+    const f = scoped(filters);
     const result = computeInsights(f);
     return delay(result).then((r) => {
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
